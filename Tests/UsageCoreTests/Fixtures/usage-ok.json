@@ -1,0 +1,12 @@
+{
+  "five_hour": {"utilization": 66.0, "utilization_precise": 65.3, "resets_at": "2026-12-10T06:09:59.901992+00:00", "limit_dollars": null, "used_dollars": null, "remaining_dollars": null, "locked_reason": null},
+  "seven_day": {"utilization": 9.0, "utilization_precise": 8.7, "resets_at": "2026-12-16T14:59:59.902013+00:00", "limit_dollars": null, "used_dollars": null, "remaining_dollars": null, "locked_reason": null},
+  "seven_day_opus": null,
+  "seven_day_sonnet": null,
+  "extra_usage": {"is_enabled": false, "monthly_limit": null, "used_credits": null, "utilization": null},
+  "limits": [
+    {"kind": "session", "group": "session", "percent": 66, "severity": "normal", "resets_at": "2026-12-10T06:09:59.901992+00:00", "scope": null, "is_active": true, "percent_precise": 65.3},
+    {"kind": "weekly_all", "group": "weekly", "percent": 9, "severity": "normal", "resets_at": "2026-12-16T14:59:59.902013+00:00", "scope": null, "is_active": false, "percent_precise": 8.7}
+  ],
+  "unknown_future_key": null
+}
