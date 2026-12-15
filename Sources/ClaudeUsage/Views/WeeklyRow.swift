@@ -11,11 +11,11 @@ extension UsageSeverity {
     }
 }
 
-struct UsageLimitRow: View {
+struct WeeklyRow: View {
     let model: LimitRowModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(model.title).font(.headline)
                 Text(model.subtitle).font(.subheadline).foregroundStyle(.secondary)
@@ -30,9 +30,6 @@ struct UsageLimitRow: View {
                     .monospacedDigit()
                     .foregroundStyle(.primary)
             }
-            ProgressView(value: model.barValue, total: 100)
-                .progressViewStyle(.linear)
-                .tint((model.severity ?? .normal).tint)
             detail
         }
         .accessibilityElement(children: .ignore)
@@ -43,48 +40,35 @@ struct UsageLimitRow: View {
     @ViewBuilder
     private var detail: some View {
         if let emphasis = model.detailEmphasis, model.detail.hasPrefix(emphasis) {
-            Text(emphasisedDetail(emphasis))
-                .font(.subheadline)
+            Text(emphasisedDetail(emphasis)).font(.subheadline)
         } else {
             Text(model.detail).font(.subheadline).foregroundStyle(.secondary)
         }
     }
-}
 
-extension UsageLimitRow {
-    fileprivate func emphasisedDetail(_ emphasis: String) -> AttributedString {
+    private func emphasisedDetail(_ emphasis: String) -> AttributedString {
         var head = AttributedString(emphasis)
-        head.foregroundColor = .red
+        head.font = .subheadline.weight(.semibold)
+        head.foregroundColor = .primary
         var rest = AttributedString(String(model.detail.dropFirst(emphasis.count)))
         rest.foregroundColor = .secondary
         return head + rest
     }
 }
 
-#Preview("Normal") {
-    UsageLimitRow(model: previewRows(session: 42).session).padding().frame(width: 300)
-}
-
-#Preview("Warning") {
-    UsageLimitRow(model: previewRows(session: 78).session).padding().frame(width: 300)
-}
-
-#Preview("Critical") {
-    UsageLimitRow(model: previewRows(session: 93).session).padding().frame(width: 300)
-}
-
-#Preview("Limit") {
-    UsageLimitRow(model: previewRows(session: 103).session).padding().frame(width: 300)
-}
-
-#Preview("No data") {
-    UsageLimitRow(model: presentRows(
-        AppState(), now: Date(), locale: .current, timeZone: .current).weekly)
-        .padding().frame(width: 300)
+#Preview("Weekly states") {
+    VStack(alignment: .leading, spacing: 12) {
+        WeeklyRow(model: previewRows(session: 42, weekly: 18).weekly)
+        WeeklyRow(model: previewRows(session: 42, weekly: 82).weekly)
+        WeeklyRow(model: previewRows(session: 42, weekly: 94).weekly)
+        WeeklyRow(model: previewRows(session: 42, weekly: 100).weekly)
+        WeeklyRow(model: presentRows(AppState(), now: Date(), locale: .current, timeZone: .current).weekly)
+    }
+    .padding().frame(width: 300)
 }
 
 @MainActor
-func previewRows(session: Double, weekly: Double = 18) -> (session: LimitRowModel, weekly: LimitRowModel) {
+func previewRows(session: Double, weekly: Double = 18) -> (session: SessionStatusModel, weekly: LimitRowModel) {
     let now = Date()
     return presentRows(previewState(session: session, weekly: weekly), now: now, locale: .current, timeZone: .current)
 }

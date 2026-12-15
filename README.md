@@ -4,9 +4,18 @@ A macOS menu bar app that shows your Claude usage at a glance.
 
 ## What it shows
 
-- Menu bar label such as `42% · 2h13m`: current usage and time until reset.
+- Menu bar label such as `42% · 2h13m`: current usage and time until reset. At normal levels it starts with a small pixel icon that empties as the quota is used.
+- A pixel art scene at the top of the panel. The picture shows the session quota left, and the digits underneath show percent used and time until reset. A character falls drowsy and then asleep as the session or weekly limit fills up.
 - Session (5-hour) and weekly limits, each with its reset time.
 - Today: tokens and messages, read from local Claude Code logs in `~/.claude/projects` only. Today covers Claude Code only, not claude.ai or desktop chat.
+
+### Settings
+
+The gear in the panel footer opens a settings page (⌘,). Esc or the back button returns to the panel.
+
+- Theme: MP potion or Moon. The choice applies at once, to the scene and the menu bar icon.
+- Motion: animates the scene while the panel is open, and stops when it closes. It stays still when Reduce Motion is on in System Settings.
+- Launch at login: works once the app is in `/Applications`.
 
 ## Requirements
 

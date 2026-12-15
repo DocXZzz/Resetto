@@ -14,6 +14,9 @@ final class UsageStore {
     private(set) var now = Date()
     /// When the next automatic fetch is due (used for the rate-limit banner).
     private(set) var retryAt: Date?
+    /// The session percent the open panel last showed. In memory only; it decides
+    /// whether the next open plays the refill.
+    var lastShownUsed: Int?
 
     @ObservationIgnored private let policy = RefreshPolicy()
     @ObservationIgnored private var schedule = RefreshSchedule()

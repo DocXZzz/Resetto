@@ -4,27 +4,39 @@ public struct LimitRowModel: Equatable, Sendable {
     public var title: String
     public var subtitle: String
     public var percentText: String
-    /// 0...100 for the progress bar.
-    public var barValue: Double
     /// nil = no data.
     public var severity: UsageSeverity?
     public var detail: String
-    /// The part of `detail` shown in red when a limit is reached.
+    /// The leading part of `detail` shown in the primary color when a limit is above normal.
     public var detailEmphasis: String?
     public var accessibilityValue: String
 
     public init(
-        title: String, subtitle: String, percentText: String, barValue: Double,
+        title: String, subtitle: String, percentText: String,
         severity: UsageSeverity?, detail: String, detailEmphasis: String? = nil,
         accessibilityValue: String
     ) {
         self.title = title
         self.subtitle = subtitle
         self.percentText = percentText
-        self.barValue = barValue
         self.severity = severity
         self.detail = detail
         self.detailEmphasis = detailEmphasis
+        self.accessibilityValue = accessibilityValue
+    }
+}
+
+public struct SessionStatusModel: Equatable, Sendable {
+    public var detail: String
+    /// `42% used`, `Warning`, `Critical` or `Limit reached`; nil without data.
+    public var trailing: String?
+    public var severity: UsageSeverity?
+    public var accessibilityValue: String
+
+    public init(detail: String, trailing: String?, severity: UsageSeverity?, accessibilityValue: String) {
+        self.detail = detail
+        self.trailing = trailing
+        self.severity = severity
         self.accessibilityValue = accessibilityValue
     }
 }
@@ -39,29 +51,89 @@ public enum TodayModel: Equatable, Sendable {
 
 public func presentRows(
     _ state: AppState, now: Date, locale: Locale, timeZone: TimeZone
-) -> (session: LimitRowModel, weekly: LimitRowModel) {
-    let session = row(
-        title: "Session", subtitle: "5-hour", window: state.snapshot?.session,
-        notStartedDetail: "Not started · starts with your next message",
-        gaveUp: state.resetGaveUp, loading: state.isFetching && state.snapshot == nil,
+) -> (session: SessionStatusModel, weekly: LimitRowModel) {
+    let loading = state.snapshot == nil && (state.isFetching || !state.attempted)
+    let session = sessionStatus(
+        state.snapshot?.session, gaveUp: state.resetGaveUp, loading: loading,
         now: now, locale: locale, timeZone: timeZone)
-    let weekly = row(
-        title: "Weekly", subtitle: "7-day", window: state.snapshot?.weekly,
-        notStartedDetail: "Not started",
-        gaveUp: state.resetGaveUp, loading: state.isFetching && state.snapshot == nil,
+    let weekly = weeklyRow(
+        state.snapshot?.weekly, gaveUp: state.resetGaveUp, loading: loading,
         now: now, locale: locale, timeZone: timeZone)
     return (session, weekly)
 }
 
 private let dayLength: TimeInterval = 86_400
 
-private func row(
-    title: String, subtitle: String, window: LimitWindow?, notStartedDetail: String,
-    gaveUp: Bool, loading: Bool, now: Date, locale: Locale, timeZone: TimeZone
+private func severityWord(_ severity: UsageSeverity) -> String? {
+    switch severity {
+    case .normal: nil
+    case .warning: "Warning"
+    case .critical: "Critical"
+    case .limit: "Limit reached"
+    }
+}
+
+private func spokenSuffix(_ severity: UsageSeverity) -> String {
+    switch severity {
+    case .normal: ""
+    case .warning: ", warning"
+    case .critical: ", critical"
+    case .limit: ", limit reached"
+    }
+}
+
+private func sessionStatus(
+    _ window: LimitWindow?, gaveUp: Bool, loading: Bool, now: Date, locale: Locale, timeZone: TimeZone
+) -> SessionStatusModel {
+    guard let window else {
+        return SessionStatusModel(
+            detail: loading ? "Loading…" : "No data yet", trailing: nil, severity: nil,
+            accessibilityValue: loading ? "Loading" : "No data yet")
+    }
+
+    let percent = displayPercent(window.utilization)
+    let severity = UsageSeverity(displayPercent: percent)
+    let phase = WindowPhase(window, now: now, gaveUp: gaveUp)
+    let used = "\(percent) percent used"
+    let trailing = severityWord(severity) ?? "\(percent)% used"
+
+    let detail: String
+    let spoken: String
+    switch phase {
+    case .gaveUp:
+        detail = "Waiting for new reset time"
+        spoken = "\(used), waiting for new reset time"
+    case .resetting:
+        detail = "Resetting…"
+        spoken = "\(used), resetting"
+    case .notStarted:
+        detail = severity == .normal ? "Starts with your next message" : "No reset time yet"
+        spoken = "\(used), not started"
+    case .upcoming(let remaining):
+        let resetsAt = window.resetsAt ?? now
+        let clock = UsageFormat.clock(resetsAt, locale: locale, timeZone: timeZone)
+        if remaining >= dayLength {
+            let when = UsageFormat.weekdayClock(resetsAt, locale: locale, timeZone: timeZone)
+            detail = "Resets \(when)"
+            spoken = "\(used), resets in \(UsageFormat.spokenDuration(remaining)), at \(when)"
+        } else {
+            detail = "Resets at \(clock)"
+            spoken = "\(used), resets in \(UsageFormat.spokenDuration(remaining)), at \(clock)"
+        }
+    }
+
+    return SessionStatusModel(
+        detail: detail, trailing: trailing, severity: severity,
+        accessibilityValue: spoken + spokenSuffix(severity))
+}
+
+private func weeklyRow(
+    _ window: LimitWindow?, gaveUp: Bool, loading: Bool, now: Date, locale: Locale, timeZone: TimeZone
 ) -> LimitRowModel {
+    let title = "Weekly", subtitle = "7-day"
     guard let window else {
         return LimitRowModel(
-            title: title, subtitle: subtitle, percentText: "—", barValue: 0, severity: nil,
+            title: title, subtitle: subtitle, percentText: "—", severity: nil,
             detail: loading ? "Loading…" : "No data yet",
             accessibilityValue: loading ? "Loading" : "No data yet")
     }
@@ -70,7 +142,7 @@ private func row(
     let severity = UsageSeverity(displayPercent: percent)
     let phase = WindowPhase(window, now: now, gaveUp: gaveUp)
     let used = "\(percent) percent used"
-    let atLimit = severity == .limit
+    let word = severityWord(severity)
 
     var percentText = "\(percent)%"
     var detail: String
@@ -86,45 +158,35 @@ private func row(
         detail = "Resetting…"
         spoken = "\(used), resetting"
     case .notStarted:
-        if atLimit {
+        if severity == .limit {
             detail = "Limit reached"
             emphasis = "Limit reached"
         } else {
-            detail = notStartedDetail
+            detail = "Not started"
         }
         spoken = "\(used), not started"
     case .upcoming(let remaining):
         let resetsAt = window.resetsAt ?? now
         let clock = UsageFormat.clock(resetsAt, locale: locale, timeZone: timeZone)
         let far = remaining >= dayLength
-        let when = far
-            ? "resets \(UsageFormat.weekdayClock(resetsAt, locale: locale, timeZone: timeZone))"
-            : "resets in \(UsageFormat.panelDuration(remaining)) (\(clock))"
-        if atLimit {
-            detail = "Limit reached · \(when)"
-            emphasis = "Limit reached"
+        let weekdayClock = UsageFormat.weekdayClock(resetsAt, locale: locale, timeZone: timeZone)
+        if let word {
+            let when = far
+                ? "resets \(weekdayClock)"
+                : "resets in \(UsageFormat.panelDuration(remaining)) (\(clock))"
+            detail = "\(word) · \(when)"
+            emphasis = word
         } else if far {
-            detail = "Resets \(UsageFormat.weekdayClock(resetsAt, locale: locale, timeZone: timeZone))"
+            detail = "Resets \(weekdayClock)"
         } else {
             detail = "Resets in \(UsageFormat.panelDuration(remaining)) · \(clock)"
         }
-        let atTime = far
-            ? UsageFormat.weekdayClock(resetsAt, locale: locale, timeZone: timeZone)
-            : clock
-        spoken = "\(used), resets in \(UsageFormat.spokenDuration(remaining)), at \(atTime)"
-    }
-
-    switch severity {
-    case .warning: spoken += ", warning"
-    case .critical: spoken += ", critical"
-    case .limit: spoken += ", limit reached"
-    case .normal: break
+        spoken = "\(used), resets in \(UsageFormat.spokenDuration(remaining)), at \(far ? weekdayClock : clock)"
     }
 
     return LimitRowModel(
-        title: title, subtitle: subtitle, percentText: percentText,
-        barValue: min(max(window.utilization, 0), 100), severity: severity,
-        detail: detail, detailEmphasis: emphasis, accessibilityValue: spoken)
+        title: title, subtitle: subtitle, percentText: percentText, severity: severity,
+        detail: detail, detailEmphasis: emphasis, accessibilityValue: spoken + spokenSuffix(severity))
 }
 
 public func presentToday(_ result: TodayScanResult?) -> TodayModel {

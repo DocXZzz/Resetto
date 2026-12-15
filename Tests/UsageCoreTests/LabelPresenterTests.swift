@@ -4,7 +4,6 @@ import Testing
 
 private let now = ISO8601DateFormatter().date(from: "2026-12-10T13:27:00Z")!
 
-private let gauge = "gauge.with.dots.needle.33percent"
 private let triangle = "exclamationmark.triangle.fill"
 private let octagon = "exclamationmark.octagon.fill"
 private let hourglass = "hourglass"
@@ -36,13 +35,13 @@ private func state(
 
     @Test func freshStateShowsLoading() {
         let label = presentLabel(AppState(), now: now)
-        #expect(label.symbol == gauge)
+        #expect(label.icon == .meter(used: nil))
         #expect(label.text == "…")
     }
 
     @Test func fetchingWithoutSnapshotShowsLoading() {
         let label = presentLabel(AppState(attempted: true, isFetching: true), now: now)
-        #expect(label.symbol == gauge)
+        #expect(label.icon == .meter(used: nil))
         #expect(label.text == "…")
     }
 
@@ -51,7 +50,7 @@ private func state(
         var s = state()
         s.apply(error: .signIn(problem))
         let label = presentLabel(s, now: now)
-        #expect(label.symbol == person)
+        #expect(label.icon == .symbol(person))
         #expect(label.text == "—")
         #expect(label.accessibility.hasPrefix("Claude usage."))
     }
@@ -66,7 +65,7 @@ private func state(
         var s = AppState()
         s.apply(error: .server(status: 503))
         let label = presentLabel(s, now: now)
-        #expect(label.symbol == circlepath)
+        #expect(label.icon == .symbol(circlepath))
         #expect(label.text == "—")
     }
 
@@ -74,14 +73,14 @@ private func state(
 
     @Test func sessionNormal() {
         let label = presentLabel(state(), now: now)
-        #expect(label.symbol == gauge)
+        #expect(label.icon == .meter(used: 42))
         #expect(label.text == "42% · 2h13m")
         #expect(label.accessibility == "Claude usage. Session 42 percent used, resets in 2 hours 13 minutes.")
     }
 
     @Test func sessionNotStarted() {
         let label = presentLabel(state(session: 0, sessionReset: nil), now: now)
-        #expect(label.symbol == gauge)
+        #expect(label.icon == .meter(used: 0))
         #expect(label.text == "0%")
         #expect(label.accessibility == "Claude usage. Session 0 percent used, not started.")
     }
@@ -97,13 +96,13 @@ private func state(
 
     @Test func sessionWarningShowsTriangle() {
         let label = presentLabel(state(session: 78), now: now)
-        #expect(label.symbol == triangle)
+        #expect(label.icon == .symbol(triangle))
         #expect(label.text == "78% · 2h13m")
     }
 
     @Test func sessionCriticalShowsOctagon() {
         let label = presentLabel(state(session: 93), now: now)
-        #expect(label.symbol == octagon)
+        #expect(label.icon == .symbol(octagon))
         #expect(label.text == "93% · 2h13m")
     }
 
@@ -116,7 +115,7 @@ private func state(
 
     @Test func suffixAppearsWhenSessionOutranksWeekly() {
         let label = presentLabel(state(session: 92, weekly: 80), now: now)
-        #expect(label.symbol == octagon)
+        #expect(label.icon == .symbol(octagon))
         #expect(label.text == "92% · 2h13m · W 80%")
     }
 
@@ -128,25 +127,25 @@ private func state(
 
     @Test func higherPercentWinsWithinSameSeverity() {
         let label = presentLabel(state(session: 76, weekly: 89), now: now)
-        #expect(label.symbol == triangle)
+        #expect(label.icon == .symbol(triangle))
         #expect(label.text == "W 89% · 3d4h")
     }
 
     @Test func normalSeverityKeepsSessionEvenWhenWeeklyPercentIsHigher() {
         let label = presentLabel(state(session: 10, weekly: 70), now: now)
-        #expect(label.symbol == gauge)
+        #expect(label.icon == .meter(used: 10))
         #expect(label.text == "10% · 2h13m")
     }
 
     @Test func tieGoesToSession() {
         let label = presentLabel(state(session: 92, weekly: 92), now: now)
-        #expect(label.symbol == octagon)
+        #expect(label.icon == .symbol(octagon))
         #expect(label.text == "92% · 2h13m · W 92%")
     }
 
     @Test func higherSeverityWinsOverHigherPercentOfLowerSeverity() {
         let label = presentLabel(state(session: 99, weekly: 100, weeklyReset: in2d4h), now: now)
-        #expect(label.symbol == hourglass)
+        #expect(label.icon == .symbol(hourglass))
         #expect(label.text == "W 2d4h")
     }
 
@@ -154,21 +153,21 @@ private func state(
 
     @Test func sessionLimitShowsOnlyDuration() {
         let label = presentLabel(state(session: 100, sessionReset: in1h5m, weekly: 10), now: now)
-        #expect(label.symbol == hourglass)
+        #expect(label.icon == .symbol(hourglass))
         #expect(label.text == "1h5m")
         #expect(label.accessibility == "Claude usage. Session limit reached, resets in 1 hour 5 minutes.")
     }
 
     @Test func weeklyLimitShowsPrefixedDuration() {
         let label = presentLabel(state(session: 10, weekly: 100, weeklyReset: in2d4h), now: now)
-        #expect(label.symbol == hourglass)
+        #expect(label.icon == .symbol(hourglass))
         #expect(label.text == "W 2d4h")
     }
 
     @Test func bothAtLimitShowLaterReset() {
         let label = presentLabel(
             state(session: 100, sessionReset: in1h5m, weekly: 100, weeklyReset: in2d4h), now: now)
-        #expect(label.symbol == hourglass)
+        #expect(label.icon == .symbol(hourglass))
         #expect(label.text == "W 2d4h")
     }
 
@@ -180,7 +179,7 @@ private func state(
 
     @Test func limitWithoutResetTimeFallsBackToPercent() {
         let label = presentLabel(state(session: 103, sessionReset: nil, weekly: nil), now: now)
-        #expect(label.symbol == hourglass)
+        #expect(label.icon == .symbol(hourglass))
         #expect(label.text == "103%")
     }
 
@@ -196,7 +195,7 @@ private func state(
     @Test func staleDataAddsQuestionMarkAndCirclepath() {
         let later = now.addingTimeInterval(660)
         let label = presentLabel(state(), now: later)
-        #expect(label.symbol == circlepath)
+        #expect(label.icon == .symbol(circlepath))
         #expect(label.text == "42%? · 2h2m")
         #expect(label.accessibility.hasSuffix("Data may be out of date."))
     }
@@ -206,7 +205,7 @@ private func state(
         var s = state()
         s.apply(error: error)
         let label = presentLabel(s, now: now)
-        #expect(label.symbol == circlepath)
+        #expect(label.icon == .symbol(circlepath))
         #expect(label.text == "42%? · 2h13m")
     }
 
@@ -214,7 +213,7 @@ private func state(
         var s = state(session: 93)
         s.apply(error: .offline)
         let label = presentLabel(s, now: now)
-        #expect(label.symbol == octagon)
+        #expect(label.icon == .symbol(octagon))
         #expect(label.text == "93%? · 2h13m")
     }
 
@@ -222,27 +221,27 @@ private func state(
         var s = state(session: 100, sessionReset: in1h5m)
         s.apply(error: .offline)
         let label = presentLabel(s, now: now)
-        #expect(label.symbol == hourglass)
+        #expect(label.icon == .symbol(hourglass))
         #expect(label.text == "1h5m?")
     }
 
     @Test func warningDriverUsesCirclepathWhenStale() {
         var s = state(session: 80)
         s.apply(error: .network)
-        #expect(presentLabel(s, now: now).symbol == circlepath)
+        #expect(presentLabel(s, now: now).icon == .symbol(circlepath))
     }
 
     // MARK: reset in progress
 
     @Test func resettingDriverShowsEllipsisInsteadOfDuration() {
         let label = presentLabel(state(sessionReset: now.addingTimeInterval(-5)), now: now)
-        #expect(label.symbol == gauge)
+        #expect(label.icon == .meter(used: 42))
         #expect(label.text == "42% · …")
     }
 
     @Test func resettingLimitDriverShowsEllipsisOnly() {
         let label = presentLabel(state(session: 100, sessionReset: now.addingTimeInterval(-5)), now: now)
-        #expect(label.symbol == hourglass)
+        #expect(label.icon == .symbol(hourglass))
         #expect(label.text == "…")
     }
 
@@ -255,7 +254,7 @@ private func state(
         var s = state(sessionReset: now.addingTimeInterval(-300))
         s.resetGaveUp = true
         let label = presentLabel(s, now: now)
-        #expect(label.symbol == circlepath)
+        #expect(label.icon == .symbol(circlepath))
         #expect(label.text == "42%?")
     }
 
@@ -263,7 +262,7 @@ private func state(
         var s = state(sessionReset: in2h13m, weekly: 18, weeklyReset: now.addingTimeInterval(-300))
         s.resetGaveUp = true
         let label = presentLabel(s, now: now)
-        #expect(label.symbol == gauge)
+        #expect(label.icon == .meter(used: 42))
         #expect(label.text == "42% · 2h13m")
     }
 }

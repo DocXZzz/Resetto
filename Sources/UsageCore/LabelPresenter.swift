@@ -1,12 +1,19 @@
 import Foundation
 
+/// The theme meter stands in for the gauge: normal severity with fresh data, and loading.
+public enum LabelIcon: Equatable, Sendable {
+    /// `used` is the percent in the label; nil draws the outline only.
+    case meter(used: Int?)
+    case symbol(String)
+}
+
 public struct LabelModel: Equatable, Sendable {
-    public var symbol: String
+    public var icon: LabelIcon
     public var text: String
     public var accessibility: String
 
-    public init(symbol: String, text: String, accessibility: String) {
-        self.symbol = symbol
+    public init(icon: LabelIcon, text: String, accessibility: String) {
+        self.icon = icon
         self.text = text
         self.accessibility = accessibility
     }
@@ -81,16 +88,16 @@ public func presentLabel(_ state: AppState, now: Date) -> LabelModel {
         case .keychainDenied: "Keychain access needed."
         case .expired: "Claude Code sign-in expired."
         }
-        return LabelModel(symbol: UsageSymbol.signedOut, text: "—", accessibility: "Claude usage. \(reason)")
+        return LabelModel(icon: .symbol(UsageSymbol.signedOut), text: "—", accessibility: "Claude usage. \(reason)")
     }
 
     guard let snapshot = state.snapshot else {
         if state.issue != nil {
             return LabelModel(
-                symbol: UsageSymbol.problem, text: "—",
+                icon: .symbol(UsageSymbol.problem), text: "—",
                 accessibility: "Claude usage. Couldn't update usage.")
         }
-        return LabelModel(symbol: UsageSymbol.gauge, text: "…", accessibility: "Claude usage. Loading.")
+        return LabelModel(icon: .meter(used: nil), text: "…", accessibility: "Claude usage. Loading.")
     }
 
     let session = Candidate(snapshot.session, isWeekly: false)
@@ -130,7 +137,7 @@ public func presentLabel(_ state: AppState, now: Date) -> LabelModel {
         : UsageSymbol.forSeverity(driver.severity)
 
     return LabelModel(
-        symbol: symbol, text: text,
+        icon: symbol == UsageSymbol.gauge ? .meter(used: driver.percent) : .symbol(symbol), text: text,
         accessibility: accessibility(driver: driver, phase: phase, also: alsoWeekly, uncertain: uncertain))
 }
 
