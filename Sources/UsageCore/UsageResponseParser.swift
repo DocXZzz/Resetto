@@ -42,17 +42,8 @@ public enum UsageResponseParser {
             guard let resetsAt else {
                 return LimitWindow(utilization: utilization, resetsAt: nil)
             }
-            guard let date = parseISO8601(resetsAt) else { return nil }
+            guard let date = TimestampParser().date(from: resetsAt) else { return nil }
             return LimitWindow(utilization: utilization, resetsAt: date)
         }
-    }
-
-    static func parseISO8601(_ string: String) -> Date? {
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = withFraction.date(from: string) { return date }
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        return plain.date(from: string)
     }
 }

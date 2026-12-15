@@ -159,22 +159,4 @@ public struct LogScanner: Sendable {
         var cache_creation_input_tokens: Int?
         var cache_read_input_tokens: Int?
     }
-
-    /// One pair of formatters per scan; `ISO8601DateFormatter` is not shared across threads.
-    private final class TimestampParser {
-        private let fractional: ISO8601DateFormatter = {
-            let f = ISO8601DateFormatter()
-            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            return f
-        }()
-        private let plain: ISO8601DateFormatter = {
-            let f = ISO8601DateFormatter()
-            f.formatOptions = [.withInternetDateTime]
-            return f
-        }()
-
-        func date(from string: String) -> Date? {
-            fractional.date(from: string) ?? plain.date(from: string)
-        }
-    }
 }

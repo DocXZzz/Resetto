@@ -10,6 +10,7 @@ final class FakeRunner: ProcessRunner {
         var environment: [String: String]?
         var currentDirectory: URL?
         var timeout: TimeInterval?
+        var captureOutput: Bool
     }
 
     typealias Output = (status: Int32, stdout: Data, stderr: String)
@@ -24,12 +25,13 @@ final class FakeRunner: ProcessRunner {
 
     func run(
         _ path: String, _ args: [String], environment: [String: String]?,
-        currentDirectory: URL?, timeout: TimeInterval?
+        currentDirectory: URL?, timeout: TimeInterval?, captureOutput: Bool
     ) async -> (status: Int32, stdout: Data, stderr: String) {
         state.withLock {
             $0.calls.append(
                 Call(path: path, args: args, environment: environment,
-                     currentDirectory: currentDirectory, timeout: timeout))
+                     currentDirectory: currentDirectory, timeout: timeout,
+                     captureOutput: captureOutput))
             return $0.output
         }
     }
@@ -87,6 +89,7 @@ private func credentialsJSON(token: String = "tok-1", expiresAtMs: Double? = 1_7
         #expect(call.path == "/usr/bin/security")
         #expect(call.args == ["find-generic-password", "-s", "Claude Code-credentials", "-w"])
         #expect(call.timeout == nil)
+        #expect(call.captureOutput == true)
     }
 
     @Test func exit44MeansNotSignedIn() async {
@@ -128,6 +131,7 @@ private func credentialsJSON(token: String = "tok-1", expiresAtMs: Double? = 1_7
         #expect(call.environment?["PATH"]?.contains(".local/bin") == true)
         #expect(call.currentDirectory == FileManager.default.temporaryDirectory)
         #expect(call.timeout == 60)
+        #expect(call.captureOutput == false)
     }
 
     @Test func nonZeroExitIsFailure() async {
@@ -177,15 +181,36 @@ private func credentialsJSON(token: String = "tok-1", expiresAtMs: Double? = 1_7
     @Test func timeoutTerminatesAndReportsNonZero() async {
         let started = Date()
         let r = await runner.run(
-            "/bin/sh", ["-c", "sleep 30"], environment: nil, currentDirectory: nil, timeout: 0.3)
+            "/bin/sh", ["-c", "sleep 5"], environment: nil, currentDirectory: nil, timeout: 0.3)
         #expect(r.status != 0)
-        #expect(Date().timeIntervalSince(started) < 10)
+        #expect(Date().timeIntervalSince(started) < 3)
     }
 
     @Test func timeoutKillsChildThatIgnoresTerm() async {
         let started = Date()
         let r = await runner.run(
-            "/bin/sh", ["-c", #"trap "" TERM; sleep 8"#], environment: nil, currentDirectory: nil, timeout: 0.5)
+            "/bin/sh", ["-c", #"trap "" TERM; sleep 5"#], environment: nil, currentDirectory: nil, timeout: 0.5)
+        #expect(r.status == 124)
+        #expect(Date().timeIntervalSince(started) < 4)
+    }
+
+    @Test func exitDoesNotWaitForGrandchildHoldingPipesWhenNotCapturing() async {
+        let started = Date()
+        let r = await runner.run(
+            "/bin/sh", ["-c", "sleep 5 & exit 0"], environment: nil, currentDirectory: nil,
+            timeout: 20, captureOutput: false)
+        #expect(r.status == 0)
+        #expect(r.stdout.isEmpty)
+        #expect(r.stderr.isEmpty)
+        // Holding the call until the 5 s grandchild exits would fail this.
+        #expect(Date().timeIntervalSince(started) < 2)
+    }
+
+    @Test func timeoutKillsChildThatIgnoresTermWhenNotCapturing() async {
+        let started = Date()
+        let r = await runner.run(
+            "/bin/sh", ["-c", #"trap "" TERM; sleep 5"#], environment: nil, currentDirectory: nil,
+            timeout: 0.5, captureOutput: false)
         #expect(r.status == 124)
         #expect(Date().timeIntervalSince(started) < 4)
     }

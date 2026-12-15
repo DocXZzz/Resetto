@@ -31,10 +31,14 @@ public enum UsageFormat {
 
     /// `<1000` as is; up to 999K without decimals; from 999_500 as `M` with one decimal.
     public static func tokens(_ n: Int) -> String {
+        scaledTokens(n, thousand: "K", million: "M")
+    }
+
+    private static func scaledTokens(_ n: Int, thousand: String, million: String) -> String {
         if n < 1000 { return String(n) }
-        if n < 999_500 { return "\((n + 500) / 1000)K" }
+        if n < 999_500 { return "\((n + 500) / 1000)\(thousand)" }
         let tenths = (n + 50_000) / 100_000
-        return "\(tenths / 10).\(tenths % 10)M"
+        return "\(tenths / 10).\(tenths % 10)\(million)"
     }
 
     // MARK: updated text
@@ -87,9 +91,6 @@ public enum UsageFormat {
 
     /// `840`, `306 thousand`, `1.2 million`.
     public static func spokenTokens(_ n: Int) -> String {
-        if n < 1000 { return String(n) }
-        if n < 999_500 { return "\((n + 500) / 1000) thousand" }
-        let tenths = (n + 50_000) / 100_000
-        return "\(tenths / 10).\(tenths % 10) million"
+        scaledTokens(n, thousand: " thousand", million: " million")
     }
 }

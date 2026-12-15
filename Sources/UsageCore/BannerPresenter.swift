@@ -21,7 +21,7 @@ public struct BannerModel: Equatable, Sendable {
 }
 
 /// `issue` tells rate limiting from a network error (both arrive as `.error(status: nil, ...)`).
-/// `retryAt` is `RefreshSchedule.backoffUntil`.
+/// `retryAt` is when the next automatic fetch is due (`RefreshSchedule.nextDue(policy:)`).
 public func presentBanner(
     _ banner: Banner, issue: Issue?, retryAt: Date?, now: Date, locale: Locale, timeZone: TimeZone
 ) -> BannerModel {

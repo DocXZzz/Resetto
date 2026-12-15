@@ -44,10 +44,15 @@ public protocol CredentialSource: Sendable {
 
 public protocol ProcessRunner: Sendable {
     /// `environment == nil` inherits the current environment. On timeout the process is
-    /// terminated and the status is non-zero.
+    /// terminated and the status is non-zero. With `captureOutput == false` output is discarded,
+    /// stdout and stderr come back empty, and only process exit is awaited (a grandchild that
+    /// keeps inherited pipes open cannot hold the call).
+    /// shortcut: with `captureOutput == true` the call still waits for EOF, so a grandchild
+    /// holding the pipes blocks it. Fine for `security`; add a drain deadline before
+    /// capturing output from a program that may leave children behind.
     func run(
         _ path: String, _ args: [String], environment: [String: String]?,
-        currentDirectory: URL?, timeout: TimeInterval?
+        currentDirectory: URL?, timeout: TimeInterval?, captureOutput: Bool
     ) async -> (status: Int32, stdout: Data, stderr: String)
 }
 
@@ -56,7 +61,7 @@ public struct FoundationProcessRunner: ProcessRunner {
 
     public func run(
         _ path: String, _ args: [String], environment: [String: String]?,
-        currentDirectory: URL?, timeout: TimeInterval?
+        currentDirectory: URL?, timeout: TimeInterval?, captureOutput: Bool = true
     ) async -> (status: Int32, stdout: Data, stderr: String) {
         await withCheckedContinuation { continuation in
             let process = Process()
@@ -67,14 +72,16 @@ public struct FoundationProcessRunner: ProcessRunner {
             let outPipe = Pipe()
             let errPipe = Pipe()
             process.standardInput = FileHandle.nullDevice
-            process.standardOutput = outPipe
-            process.standardError = errPipe
+            process.standardOutput = captureOutput ? outPipe : FileHandle.nullDevice
+            process.standardError = captureOutput ? errPipe : FileHandle.nullDevice
 
             let box = RunBox()
             let group = DispatchGroup()
             group.enter()  // exit
-            group.enter()  // stdout drained
-            group.enter()  // stderr drained
+            if captureOutput {
+                group.enter()  // stdout drained
+                group.enter()  // stderr drained
+            }
             process.terminationHandler = { finished in
                 box.finish(status: finished.terminationStatus)
                 group.leave()
@@ -90,18 +97,20 @@ public struct FoundationProcessRunner: ProcessRunner {
                 continuation.resume(returning: (127, Data(), "launch failed"))
                 return
             }
-            // The parent must close its copy of the write ends or the reads never hit EOF.
-            try? outPipe.fileHandleForWriting.close()
-            try? errPipe.fileHandleForWriting.close()
+            if captureOutput {
+                // The parent must close its copy of the write ends or the reads never hit EOF.
+                try? outPipe.fileHandleForWriting.close()
+                try? errPipe.fileHandleForWriting.close()
 
-            let reader = DispatchQueue.global(qos: .utility)
-            reader.async {
-                box.setOut(outPipe.fileHandleForReading.readDataToEndOfFile())
-                group.leave()
-            }
-            reader.async {
-                box.setErr(errPipe.fileHandleForReading.readDataToEndOfFile())
-                group.leave()
+                let reader = DispatchQueue.global(qos: .utility)
+                reader.async {
+                    box.setOut(outPipe.fileHandleForReading.readDataToEndOfFile())
+                    group.leave()
+                }
+                reader.async {
+                    box.setErr(errPipe.fileHandleForReading.readDataToEndOfFile())
+                    group.leave()
+                }
             }
 
             var timer: DispatchWorkItem?
@@ -189,7 +198,7 @@ public struct SecurityCLICredentialSource: CredentialSource {
         let result = await runner.run(
             "/usr/bin/security",
             ["find-generic-password", "-s", "Claude Code-credentials", "-w"],
-            environment: nil, currentDirectory: nil, timeout: nil)
+            environment: nil, currentDirectory: nil, timeout: nil, captureOutput: true)
         switch result.status {
         case 0:
             var data = result.stdout
@@ -248,7 +257,8 @@ public struct CLITokenRefresher: TokenRefresher {
         ]
         let result = await runner.run(
             cli, Self.arguments, environment: environment,
-            currentDirectory: FileManager.default.temporaryDirectory, timeout: 60)
+            currentDirectory: FileManager.default.temporaryDirectory, timeout: 60,
+            captureOutput: false)
         return result.status == 0
     }
 }
