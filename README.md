@@ -24,7 +24,7 @@ The gear in the panel footer opens a settings page (⌘,). Esc or the back butto
 
 ## Install
 
-1. Download `Resetto-<version>.zip` from the [latest release](https://github.com/SukritLove/resetto/releases/latest).
+1. Download `Resetto-<version>.zip` from the [latest release](https://github.com/DocXZzz/resetto/releases/latest).
 2. Unzip it and move `Resetto.app` to `/Applications`.
 3. Open the app. macOS blocks it on first launch because the app is not notarized. Click Done.
 4. Open System Settings → Privacy & Security, scroll down, click **Open Anyway** and confirm with your password.
