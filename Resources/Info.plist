@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>dev.docxzzz.claude-usage</string>
+    <string>dev.docxzzz.resetto</string>
     <key>CFBundleExecutable</key>
-    <string>ClaudeUsage</string>
+    <string>Resetto</string>
     <key>CFBundleName</key>
-    <string>claude_usage</string>
+    <string>Resetto</string>
     <key>CFBundleDisplayName</key>
-    <string>claude_usage</string>
+    <string>Resetto</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

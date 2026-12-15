@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "ClaudeUsage",
+    name: "Resetto",
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "UsageCore", targets: ["UsageCore"]),
-        .executable(name: "ClaudeUsage", targets: ["ClaudeUsage"]),
+        .executable(name: "Resetto", targets: ["ClaudeUsage"]),
     ],
     targets: [
         .target(name: "UsageCore"),

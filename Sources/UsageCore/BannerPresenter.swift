@@ -86,7 +86,7 @@ public func presentSignedOut(_ problem: SignInProblem) -> SignedOutModel {
     case .keychainDenied:
         SignedOutModel(
             title: "Keychain access needed",
-            message: "Allow claude_usage to read the \"Claude Code-credentials\" item when macOS asks. Choose Always Allow to skip the prompt next time.")
+            message: "Allow Resetto to read the \"Claude Code-credentials\" item when macOS asks. Choose Always Allow to skip the prompt next time.")
     case .expired:
         SignedOutModel(
             title: "Claude Code sign-in expired",

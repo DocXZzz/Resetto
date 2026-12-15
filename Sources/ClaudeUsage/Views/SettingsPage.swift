@@ -141,7 +141,7 @@ struct LaunchAtLoginRow: View {
                             loginError = "Couldn't change the login item."
                         }
                     }))
-                .help(login.runsFromApplications ? "" : "Move claude_usage to Applications first")
+                .help(login.runsFromApplications ? "" : "Move Resetto to Applications first")
             if login.status == .requiresApproval {
                 Button("Approve in System Settings") { login.openSystemSettings() }
                     .buttonStyle(.link)

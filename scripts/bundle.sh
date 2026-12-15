@@ -11,7 +11,7 @@ if [[ -z "${CODESIGN_IDENTITY:-}" ]]; then
     exit 1
 fi
 
-APP="build/ClaudeUsage.app"
+APP="build/Resetto.app"
 
 swift build -c release
 
@@ -19,7 +19,7 @@ BIN_DIR="$(swift build -c release --show-bin-path)"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp "$BIN_DIR/ClaudeUsage" "$APP/Contents/MacOS/ClaudeUsage"
+cp "$BIN_DIR/Resetto" "$APP/Contents/MacOS/Resetto"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
 codesign --force --options runtime --sign "$CODESIGN_IDENTITY" "$APP"

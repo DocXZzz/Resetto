@@ -26,8 +26,8 @@ struct PanelFooter: View {
                 Image(systemName: "power").frame(width: 24, height: 24).contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Quit claude_usage (⌘Q)")
-            .accessibilityLabel("Quit claude_usage")
+            .help("Quit Resetto (⌘Q)")
+            .accessibilityLabel("Quit Resetto")
         }
         .onAppear { if focusSettings { settingsFocused = true } }
     }

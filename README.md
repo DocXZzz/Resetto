@@ -1,6 +1,6 @@
-# ClaudeUsage
+# Resetto
 
-A macOS menu bar app that shows your Claude usage at a glance.
+A macOS menu bar app that shows your Claude Code usage limits at a glance.
 
 ## What it shows
 
@@ -43,12 +43,12 @@ Bundle, then open:
 
 ```sh
 CODESIGN_IDENTITY=<sha1> scripts/bundle.sh
-open build/ClaudeUsage.app
+open build/Resetto.app
 ```
 
 ## Install
 
-Copy `build/ClaudeUsage.app` to `/Applications`. Launch at login works from there.
+Copy `build/Resetto.app` to `/Applications`. Launch at login works from there.
 
 ## Keychain access
 
@@ -65,3 +65,11 @@ Usage data comes from an unofficial, undocumented endpoint, `api.anthropic.com/a
 ## Privacy
 
 The token is never logged. It is sent only to `api.anthropic.com`.
+
+## Disclaimer
+
+Resetto is an independent project. It is not affiliated with, endorsed by, or sponsored by Anthropic. Claude and Claude Code are trademarks of Anthropic. Use at your own risk.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
