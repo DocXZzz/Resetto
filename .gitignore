@@ -2,3 +2,10 @@
 build/
 .DS_Store
 .swiftpm/
+
+# Local tooling
+.claude/
+docs/superpowers/
+CLAUDE.md
+CLAUDE.local.md
+graphify-out/

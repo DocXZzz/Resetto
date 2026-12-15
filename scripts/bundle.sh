@@ -3,13 +3,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-if [[ -z "${CODESIGN_IDENTITY:-}" ]]; then
-    echo "CODESIGN_IDENTITY is not set. Use a SHA-1 from the list below:" >&2
-    security find-identity -v -p codesigning >&2
-    echo >&2
-    echo "Usage: CODESIGN_IDENTITY=<sha1> scripts/bundle.sh" >&2
-    exit 1
-fi
+# Ad-hoc by default: a certificate would embed its owner's name and email in the app.
+CODESIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
 
 APP="build/Resetto.app"
 
@@ -18,9 +13,10 @@ swift build -c release
 BIN_DIR="$(swift build -c release --show-bin-path)"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Resetto" "$APP/Contents/MacOS/Resetto"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 codesign --force --options runtime --sign "$CODESIGN_IDENTITY" "$APP"
 codesign --verify --strict "$APP"

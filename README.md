@@ -20,33 +20,47 @@ The gear in the panel footer opens a settings page (⌘,). Esc or the back butto
 ## Requirements
 
 - macOS 26
-- Swift 6.4 toolchain (Xcode 27)
-- A code-signing identity
 - Claude Pro subscription, with Claude Code installed and signed in (`claude` on PATH in a standard location, e.g. Homebrew or the native installer)
 
-## Build and test
+## Install
+
+1. Download `Resetto-<version>.zip` from the [latest release](https://github.com/SukritLove/resetto/releases/latest).
+2. Unzip it and move `Resetto.app` to `/Applications`.
+3. Open the app. macOS blocks it on first launch because the app is not notarized. Click Done.
+4. Open System Settings → Privacy & Security, scroll down, click **Open Anyway** and confirm with your password.
+5. If a Keychain prompt appears, choose **Always Allow**.
+
+The icon appears in the menu bar. Turn on Launch at login in Settings (⌘,) if you like.
+
+Terminal alternative to steps 3–4:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Resetto.app
+```
+
+### Update
+
+Download the new zip and replace `Resetto.app` in `/Applications`. macOS may ask you to repeat step 4.
+
+## Build from source
+
+Extra requirement: Swift 6.4 toolchain (Xcode 27).
+
+Build and test:
 
 ```sh
 swift build -Xswiftc -warnings-as-errors
 swift test -Xswiftc -warnings-as-errors
 ```
 
-## Run
-
-Find your signing identity SHA-1:
-
-```sh
-security find-identity -v -p codesigning
-```
-
 Bundle, then open:
 
 ```sh
-CODESIGN_IDENTITY=<sha1> scripts/bundle.sh
+scripts/bundle.sh
 open build/Resetto.app
 ```
 
-## Install
+The bundle is ad-hoc signed. To sign with your own certificate, pass its SHA-1 from `security find-identity -v -p codesigning` as `CODESIGN_IDENTITY=<sha1> scripts/bundle.sh`.
 
 Copy `build/Resetto.app` to `/Applications`. Launch at login works from there.
 
