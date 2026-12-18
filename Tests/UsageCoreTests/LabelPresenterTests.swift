@@ -15,7 +15,7 @@ private let in1h5m = now.addingTimeInterval(3600 + 5 * 60)
 private let in3d4h = now.addingTimeInterval(3 * 86400 + 4 * 3600)
 private let in2d4h = now.addingTimeInterval(2 * 86400 + 4 * 3600)
 
-/// A state whose last success is recent (not stale).
+/// A state with fresh data.
 private func state(
     session: Double = 42, sessionReset: Date? = in2h13m,
     weekly: Double? = 18, weeklyReset: Date? = in3d4h
@@ -45,28 +45,31 @@ private func state(
         #expect(label.text == "…")
     }
 
-    @Test(arguments: [SignInProblem.notSignedIn, .keychainDenied, .expired])
-    func signedOutStatesShowPersonSymbol(problem: SignInProblem) {
+    @Test func notSignedInShowsPersonSymbol() {
         var s = state()
-        s.apply(error: .signIn(problem))
+        s.apply(error: .signIn(.notSignedIn))
         let label = presentLabel(s, now: now)
         #expect(label.icon == .symbol(person))
         #expect(label.text == "—")
-        #expect(label.accessibility.hasPrefix("Claude usage."))
+        #expect(label.accessibility == "Claude usage. Sign in to Claude Code.")
     }
 
-    @Test func notSignedInAccessibility() {
-        var s = AppState()
-        s.apply(error: .signIn(.notSignedIn))
-        #expect(presentLabel(s, now: now).accessibility == "Claude usage. Not signed in to Claude Code.")
+    @Test func cliNotFoundShowsTerminalSymbol() {
+        var s = state()
+        s.apply(error: .signIn(.cliNotFound))
+        let label = presentLabel(s, now: now)
+        #expect(label.icon == .symbol("terminal"))
+        #expect(label.text == "—")
+        #expect(label.accessibility == "Claude usage. Claude Code command not found.")
     }
 
     @Test func noSnapshotWithIssueShowsCirclepathDash() {
         var s = AppState()
-        s.apply(error: .server(status: 503))
+        s.apply(error: .cliFailed(status: 1))
         let label = presentLabel(s, now: now)
         #expect(label.icon == .symbol(circlepath))
         #expect(label.text == "—")
+        #expect(label.accessibility == "Claude usage. Couldn't update usage.")
     }
 
     // MARK: session drives
@@ -190,44 +193,46 @@ private func state(
         #expect(label.accessibility == "Claude usage. Weekly 82 percent used, warning, resets in 3 days 4 hours.")
     }
 
-    // MARK: stale, offline, error
+    // MARK: old data, errors
 
-    @Test func staleDataAddsQuestionMarkAndCirclepath() {
-        let later = now.addingTimeInterval(660)
-        let label = presentLabel(state(), now: later)
-        #expect(label.icon == .symbol(circlepath))
-        #expect(label.text == "42%? · 2h2m")
-        #expect(label.accessibility.hasSuffix("Data may be out of date."))
+    @Test func oldDataNeverAddsQuestionMarkOrProblemSymbol() {
+        let label = presentLabel(state(), now: now.addingTimeInterval(86_400 * 3))
+        #expect(label.icon == .meter(used: 42))
+        #expect(label.text.contains("?") == false)
+        #expect(label.accessibility.contains("Couldn't refresh") == false)
+        #expect(label.accessibility.contains("out of date") == false)
     }
 
-    @Test(arguments: [UsageFetchError.offline, .network, .server(status: 503), .formatChanged, .rateLimited(retryAfter: nil)])
+    @Test(arguments: [UsageFetchError.formatChanged, .cliFailed(status: 124), .cliFailed(status: 2)])
     func issuesWithSnapshotAddQuestionMark(error: UsageFetchError) {
         var s = state()
         s.apply(error: error)
         let label = presentLabel(s, now: now)
         #expect(label.icon == .symbol(circlepath))
         #expect(label.text == "42%? · 2h13m")
+        #expect(label.accessibility
+            == "Claude usage. Session 42 percent used, resets in 2 hours 13 minutes. Couldn't refresh usage.")
     }
 
-    @Test func criticalDriverKeepsItsSymbolWhenStale() {
+    @Test func criticalDriverKeepsItsSymbolAfterAFailedRefresh() {
         var s = state(session: 93)
-        s.apply(error: .offline)
+        s.apply(error: .cliFailed(status: 124))
         let label = presentLabel(s, now: now)
         #expect(label.icon == .symbol(octagon))
         #expect(label.text == "93%? · 2h13m")
     }
 
-    @Test func limitDriverKeepsHourglassWhenOffline() {
+    @Test func limitDriverKeepsHourglassAfterAFailedRefresh() {
         var s = state(session: 100, sessionReset: in1h5m)
-        s.apply(error: .offline)
+        s.apply(error: .cliFailed(status: 124))
         let label = presentLabel(s, now: now)
         #expect(label.icon == .symbol(hourglass))
         #expect(label.text == "1h5m?")
     }
 
-    @Test func warningDriverUsesCirclepathWhenStale() {
+    @Test func warningDriverUsesCirclepathAfterAFailedRefresh() {
         var s = state(session: 80)
-        s.apply(error: .network)
+        s.apply(error: .cliFailed(status: 1))
         #expect(presentLabel(s, now: now).icon == .symbol(circlepath))
     }
 
@@ -256,6 +261,7 @@ private func state(
         let label = presentLabel(s, now: now)
         #expect(label.icon == .symbol(circlepath))
         #expect(label.text == "42%?")
+        #expect(label.accessibility.hasSuffix("waiting for new reset time."))
     }
 
     @Test func givenUpFlagIgnoredWhenDriverResetIsInTheFuture() {

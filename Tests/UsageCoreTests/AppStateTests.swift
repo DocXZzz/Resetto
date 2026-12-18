@@ -25,24 +25,52 @@ private func snapshot(
         #expect(state.signIn == nil)
         #expect(state.today == nil)
         #expect(state.resetGaveUp == false)
-        #expect(state.banner(now: now) == nil)
-        #expect(state.isStale(now: now) == false)
+        #expect(state.banner == nil)
     }
 
-    @Test func successStoresSnapshotAndTime() {
+    @Test func successStoresSnapshotAndItsOwnFetchTime() {
         var state = AppState()
-        let snap = snapshot()
+        let snap = snapshot(fetchedAt: now.addingTimeInterval(-7200))
         state.apply(success: snap, at: now)
         #expect(state.snapshot == snap)
-        #expect(state.lastSuccess == now)
+        #expect(state.lastSuccess == snap.fetchedAt)
+    }
+
+    @Test func updatingTheSnapshotKeepsAnErrorThatIsShowing() {
+        var state = AppState()
+        state.apply(error: .cliFailed(status: 124))
+        state.update(snapshot: snapshot(fetchedAt: now.addingTimeInterval(-60)), at: now)
+        #expect(state.snapshot == snapshot(fetchedAt: now.addingTimeInterval(-60)))
+        #expect(state.lastSuccess == now.addingTimeInterval(-60))
+        #expect(state.issue == .cliFailed(status: 124))
+        state.apply(error: .signIn(.notSignedIn))
+        state.update(snapshot: snapshot(), at: now)
+        #expect(state.signIn == .notSignedIn)
+    }
+
+    @Test func snapshotFromTwoHoursAgoShowsItsRealAge() {
+        var state = AppState()
+        state.apply(success: snapshot(fetchedAt: now.addingTimeInterval(-7200)), at: now)
+        let text = UsageFormat.updated(
+            lastSuccess: state.lastSuccess, attempted: state.attempted, now: now,
+            calendar: Calendar(identifier: .gregorian), locale: Locale(identifier: "en_GB"))
+        #expect(text == "Updated 2 hr ago")
+    }
+
+    @Test func oldDataNeverAddsABannerOrAnIssue() {
+        var state = AppState()
+        state.apply(success: snapshot(fetchedAt: now.addingTimeInterval(-30 * 86_400)), at: now)
+        #expect(state.banner == nil)
+        #expect(state.issue == nil)
+        #expect(presentLabel(state, now: now).text.contains("?") == false)
     }
 
     @Test func successClearsIssueAndSignIn() {
         var state = AppState()
-        state.apply(error: .offline)
+        state.apply(error: .cliFailed(status: 1))
         state.apply(success: snapshot(), at: now)
         #expect(state.issue == nil)
-        state.apply(error: .signIn(.keychainDenied))
+        state.apply(error: .signIn(.cliNotFound))
         state.apply(success: snapshot(), at: now)
         #expect(state.signIn == nil)
         #expect(state.issue == nil)
@@ -52,34 +80,31 @@ private func snapshot(
         var state = AppState()
         let snap = snapshot()
         state.apply(success: snap, at: now)
-        state.apply(error: .signIn(.expired))
-        #expect(state.signIn == .expired)
+        state.apply(error: .signIn(.notSignedIn))
+        #expect(state.signIn == .notSignedIn)
         #expect(state.snapshot == snap)
-        #expect(state.banner(now: now.addingTimeInterval(5000)) == nil)
+        #expect(state.banner == nil)
     }
 
     @Test func signInErrorHidesBannersThatWereShowing() {
         var state = AppState()
         state.apply(success: snapshot(), at: now)
-        state.apply(error: .offline)
+        state.apply(error: .cliFailed(status: 124))
         state.apply(error: .signIn(.notSignedIn))
-        #expect(state.banner(now: now.addingTimeInterval(5000)) == nil)
+        #expect(state.banner == nil)
     }
 
     @Test func nonSignInErrorClearsSignIn() {
         var state = AppState()
-        state.apply(error: .signIn(.expired))
-        state.apply(error: .server(status: 500))
+        state.apply(error: .signIn(.cliNotFound))
+        state.apply(error: .cliFailed(status: 1))
         #expect(state.signIn == nil)
-        #expect(state.issue == .server(status: 500))
+        #expect(state.issue == .cliFailed(status: 1))
     }
 
     @Test(arguments: [
-        (UsageFetchError.offline, UsageCore.Issue.offline),
-        (.formatChanged, .formatChanged),
-        (.server(status: 502), .server(status: 502)),
-        (.rateLimited(retryAfter: 30), .rateLimited),
-        (.network, .network),
+        (UsageFetchError.formatChanged, UsageCore.Issue.formatChanged),
+        (.cliFailed(status: 124), .cliFailed(status: 124)),
     ])
     func errorMapsToIssue(error: UsageFetchError, issue: UsageCore.Issue) {
         var state = AppState()
@@ -88,58 +113,12 @@ private func snapshot(
         #expect(state.signIn == nil)
     }
 
-    @Test func staleBoundaryIsTenMinutes() {
+    @Test func issuesMapToBanners() {
         var state = AppState()
-        state.apply(success: snapshot(), at: now)
-        #expect(state.isStale(now: now.addingTimeInterval(599)) == false)
-        #expect(state.isStale(now: now.addingTimeInterval(600)) == false)
-        #expect(state.isStale(now: now.addingTimeInterval(601)) == true)
-        #expect(state.banner(now: now.addingTimeInterval(599)) == nil)
-        #expect(state.banner(now: now.addingTimeInterval(601)) == .stale(lastSuccess: now))
-    }
-
-    @Test func neverSucceededIsNotStale() {
-        let state = AppState()
-        #expect(state.isStale(now: now.addingTimeInterval(100_000)) == false)
-    }
-
-    @Test func offlineBeatsStale() {
-        var state = AppState()
-        state.apply(success: snapshot(), at: now)
-        state.apply(error: .offline)
-        #expect(state.banner(now: now.addingTimeInterval(601)) == .offline(since: now))
-    }
-
-    @Test func formatChangedBeatsStale() {
-        var state = AppState()
-        state.apply(success: snapshot(), at: now)
         state.apply(error: .formatChanged)
-        #expect(state.banner(now: now.addingTimeInterval(601)) == .formatChanged)
-    }
-
-    @Test func serverErrorBeatsStaleAndCarriesStatus() {
-        var state = AppState()
-        state.apply(success: snapshot(), at: now)
-        state.apply(error: .server(status: 503))
-        #expect(state.banner(now: now.addingTimeInterval(601)) == .error(status: 503, since: now))
-    }
-
-    @Test func rateLimitedAndNetworkHaveNoStatus() {
-        var state = AppState()
-        state.apply(error: .rateLimited(retryAfter: nil))
-        #expect(state.banner(now: now) == .error(status: nil, since: nil))
-        state.apply(error: .network)
-        #expect(state.banner(now: now) == .error(status: nil, since: nil))
-    }
-
-    @Test func offlineBeatsFormatChangedBeatsError() {
-        var state = AppState()
-        state.issue = .offline
-        #expect(state.banner(now: now) == .offline(since: nil))
-        state.issue = .formatChanged
-        #expect(state.banner(now: now) == .formatChanged)
-        state.issue = .server(status: 500)
-        #expect(state.banner(now: now) == .error(status: 500, since: nil))
+        #expect(state.banner == .formatChanged)
+        state.apply(error: .cliFailed(status: 124))
+        #expect(state.banner == .cliFailed(status: 124))
     }
 
     @Test func gaveUpStaysWhileResetTimeIsStillInThePast() {

@@ -16,11 +16,12 @@ The gear in the panel footer opens a settings page (⌘,). Esc or the back butto
 - Theme: MP potion or Moon. The choice applies at once, to the scene and the menu bar icon.
 - Motion: animates the scene while the panel is open, and stops when it closes. It stays still when Reduce Motion is on in System Settings.
 - Launch at login: works once the app is in `/Applications`.
+- Live updates from Claude Code CLI: Connect (optional) refreshes the numbers after every message in Claude Code in Terminal. See [How Resetto gets your usage](#how-resetto-gets-your-usage).
 
 ## Requirements
 
 - macOS 26
-- Claude Pro subscription, with Claude Code installed and signed in (`claude` on PATH in a standard location, e.g. Homebrew or the native installer)
+- Claude Pro subscription, with Claude Code installed and signed in. Resetto finds `claude` in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` or `/usr/local/bin` (native installer, Homebrew).
 
 ## Install
 
@@ -28,7 +29,6 @@ The gear in the panel footer opens a settings page (⌘,). Esc or the back butto
 2. Unzip it and move `Resetto.app` to `/Applications`.
 3. Open the app. macOS blocks it on first launch because the app is not notarized. Click Done.
 4. Open System Settings → Privacy & Security, scroll down, click **Open Anyway** and confirm with your password.
-5. If a Keychain prompt appears, choose **Always Allow**.
 
 The icon appears in the menu bar. Turn on Launch at login in Settings (⌘,) if you like.
 
@@ -64,21 +64,28 @@ The bundle is ad-hoc signed. To sign with your own certificate, pass its SHA-1 f
 
 Copy `build/Resetto.app` to `/Applications`. Launch at login works from there.
 
-## Keychain access
+## How Resetto gets your usage
 
-The app reads the Claude Code OAuth credentials from the login Keychain item `Claude Code-credentials`, using `/usr/bin/security`. It never writes to the Keychain itself.
+Resetto reads no token, never touches the Keychain and opens no network connection. It uses two local sources, both written by your own, unmodified Claude Code.
 
-When the access token has expired, the app runs the installed `claude` CLI so the CLI renews its own token. The CLI runs headless, in a clean environment and a temporary working directory, with a 60 s timeout, at most once per 10 minutes.
+- **`/usage` (always on).** Every 5 minutes, when you open the panel, and when you press Refresh, Resetto runs `claude -p "/usage"` headless: no model call, no tokens, about 1–2 s. The run uses a clean environment, an empty working folder and a 60 s timeout. Then Resetto reads the usage numbers Claude Code cached in `~/.claude.json`. Only the account id and that usage cache are read from the file; your email and name in it are ignored and never logged. This works for people who only use the Claude desktop app.
+- **Live updates from Claude Code CLI (optional).** Settings → **Connect** adds a status line to `~/.claude/settings.json` (a backup is saved first, and a status line you already have is never replaced). After each message in Claude Code in Terminal, Claude Code runs `Resetto --statusline`, which saves only the two limit windows and the time to `~/Library/Application Support/Resetto/statusline.json`. The Claude desktop app does not run status lines. **Disconnect** removes the entry again.
 
-A Keychain prompt may appear on first run. Choose Always Allow.
+When both sources have a number for a limit, the window with the later reset time wins; inside the same window the higher value wins. The footer shows the age of the numbers ("Updated 2 hr ago"). If you are offline, Claude Code serves its last cached numbers and the footer shows their real age.
 
-## Caveat
+## Caveats
 
-Usage data comes from an unofficial, undocumented endpoint, `api.anthropic.com/api/oauth/usage`. It may change or stop working at any time.
+Usage data comes from Claude Code's own cache and from `claude -p "/usage"`. Neither is documented, so they may change at any time. If the format changes, Resetto shows "Usage data format changed" until it is updated.
+
+- Resetto starts Claude Code with `--setting-sources project`, which keeps your hooks out of the run. It also skips the `env` block of your user settings (a proxy or a custom base URL, for example), so with those you may see only cached numbers.
+- `claude` installed through nvm or another Node version manager is not found. Use the native installer or Homebrew.
+
+> [!WARNING]
+> To read your usage, Resetto calls this endpoint with your Claude Code OAuth token. Anthropic's [usage policy](https://code.claude.com/docs/en/legal-and-compliance) says subscription OAuth credentials are meant for Claude Code and Claude.ai, and does not permit third-party developers to route requests through them on behalf of users. Resetto's use may fall outside those terms. Anthropic may block it or take action on your account. Use it only if you accept that risk.
 
 ## Privacy
 
-The token is never logged. It is sent only to `api.anthropic.com`.
+Resetto never sees your Claude credentials and sends nothing anywhere. It reads `~/.claude.json` (account id and usage cache only), the local logs in `~/.claude/projects` (for Today), and its own `statusline.json` (limit windows and a timestamp, nothing else from Claude Code). The `claude` command that Resetto starts talks to Anthropic as usual.
 
 ## Disclaimer
 

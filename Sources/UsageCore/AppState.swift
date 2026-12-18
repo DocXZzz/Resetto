@@ -1,15 +1,12 @@
 import Foundation
 
 public enum Issue: Equatable, Sendable {
-    case offline, formatChanged, server(status: Int), rateLimited, network
+    case formatChanged, cliFailed(status: Int)
 }
 
-/// `since` is the time of the last successful update (the data the panel still shows).
 public enum Banner: Equatable, Sendable {
-    case offline(since: Date?)
     case formatChanged
-    case error(status: Int?, since: Date?)
-    case stale(lastSuccess: Date)
+    case cliFailed(status: Int)
 }
 
 public struct AppState: Equatable, Sendable {
@@ -37,14 +34,20 @@ public struct AppState: Equatable, Sendable {
         self.resetGaveUp = resetGaveUp
     }
 
-    public static let staleAfter: TimeInterval = 600
-
+    /// `lastSuccess` is when the numbers were produced, not when they were applied: an offline
+    /// run serves an old cache, and the footer must show its real age.
     public mutating func apply(success snapshot: UsageSnapshot, at time: Date) {
-        self.snapshot = snapshot
-        lastSuccess = time
+        update(snapshot: snapshot, at: time)
         issue = nil
         signIn = nil
         attempted = true
+    }
+
+    /// New numbers from the statusline: they do not prove the CLI refresh works, so any
+    /// error that is showing stays.
+    public mutating func update(snapshot: UsageSnapshot, at time: Date) {
+        self.snapshot = snapshot
+        lastSuccess = snapshot.fetchedAt
         if resetGaveUp {
             let windows = [snapshot.session] + (snapshot.weekly.map { [$0] } ?? [])
             resetGaveUp = windows.contains { ($0.resetsAt ?? .distantFuture) <= time }
@@ -57,45 +60,23 @@ public struct AppState: Equatable, Sendable {
         case .signIn(let problem):
             signIn = problem
             issue = nil
-        case .offline:
-            signIn = nil
-            issue = .offline
         case .formatChanged:
             signIn = nil
             issue = .formatChanged
-        case .server(let status):
+        case .cliFailed(let status):
             signIn = nil
-            issue = .server(status: status)
-        case .rateLimited:
-            signIn = nil
-            issue = .rateLimited
-        case .network:
-            signIn = nil
-            issue = .network
+            issue = .cliFailed(status: status)
         }
     }
 
-    public func isStale(now: Date) -> Bool {
-        guard let lastSuccess else { return false }
-        return now.timeIntervalSince(lastSuccess) > Self.staleAfter
-    }
-
     /// Signed-out states replace the rows and take precedence over every banner.
-    /// Priority: offline > format changed > endpoint error > stale.
-    public func banner(now: Date) -> Banner? {
+    /// Old data is normal and never raises a banner.
+    public var banner: Banner? {
         if signIn != nil { return nil }
         switch issue {
-        case .offline:
-            return .offline(since: lastSuccess)
-        case .formatChanged:
-            return .formatChanged
-        case .server(let status):
-            return .error(status: status, since: lastSuccess)
-        case .rateLimited, .network:
-            return .error(status: nil, since: lastSuccess)
-        case nil:
-            if let lastSuccess, isStale(now: now) { return .stale(lastSuccess: lastSuccess) }
-            return nil
+        case .formatChanged: return .formatChanged
+        case .cliFailed(let status): return .cliFailed(status: status)
+        case nil: return nil
         }
     }
 }

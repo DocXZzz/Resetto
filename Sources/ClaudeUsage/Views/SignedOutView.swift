@@ -8,7 +8,7 @@ struct SignedOutView: View {
     var body: some View {
         let model = presentSignedOut(problem)
         VStack(spacing: 8) {
-            Image(systemName: "person.crop.circle.badge.exclamationmark")
+            Image(systemName: model.symbol)
                 .font(.system(size: 28))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
@@ -18,6 +18,13 @@ struct SignedOutView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            if let detail = model.detail {
+                Text(.init(detail))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Button("Retry", action: retry).controlSize(.regular)
         }
         .frame(maxWidth: .infinity)
@@ -29,8 +36,7 @@ struct SignedOutView: View {
 #Preview("Signed out") {
     VStack {
         SignedOutView(problem: .notSignedIn, retry: {})
-        SignedOutView(problem: .keychainDenied, retry: {})
-        SignedOutView(problem: .expired, retry: {})
+        SignedOutView(problem: .cliNotFound, retry: {})
     }
     .padding().frame(width: 300)
 }

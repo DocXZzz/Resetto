@@ -37,7 +37,7 @@ private func scene(_ s: AppState) -> SceneModel { presentScene(s, now: now) }
 
     @Test func unknownAfterError() {
         var s = AppState()
-        s.apply(error: .server(status: 503))
+        s.apply(error: .cliFailed(status: 1))
         let model = scene(s)
         #expect(model.usedText == "—")
         #expect(model.timeText == "—")
@@ -47,7 +47,7 @@ private func scene(_ s: AppState) -> SceneModel { presentScene(s, now: now) }
         #expect(model.placeholder == .unknown)
     }
 
-    @Test(arguments: [SignInProblem.notSignedIn, .keychainDenied, .expired])
+    @Test(arguments: [SignInProblem.notSignedIn, .cliNotFound])
     func signedOutHidesOldValues(problem: SignInProblem) {
         var s = state(session: 93, weekly: 95)
         s.apply(error: .signIn(problem))
@@ -136,7 +136,7 @@ private func scene(_ s: AppState) -> SceneModel { presentScene(s, now: now) }
 
     @Test func problemsKeepValues() {
         let normal = scene(state())
-        for error in [UsageFetchError.offline, .formatChanged, .network, .rateLimited(retryAfter: nil)] {
+        for error in [UsageFetchError.formatChanged, .cliFailed(status: 124)] {
             var s = state()
             s.apply(error: error)
             #expect(scene(s) == normal)

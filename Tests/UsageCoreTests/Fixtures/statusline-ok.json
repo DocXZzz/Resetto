@@ -1,0 +1,22 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "cwd": "/tmp/project",
+  "model": {
+    "id": "claude-opus-5-5",
+    "display_name": "Opus 5.5"
+  },
+  "version": "2.1.332",
+  "context_window": {
+    "used_percentage": 4
+  },
+  "rate_limits": {
+    "five_hour": {
+      "used_percentage": 59,
+      "resets_at": 1797333000
+    },
+    "seven_day": {
+      "used_percentage": 77,
+      "resets_at": 1797433200
+    }
+  }
+}

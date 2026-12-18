@@ -3,8 +3,7 @@ import Foundation
 import Observation
 import UsageCore
 
-/// Wires `UsageCore` decisions to wall-clock sleeps, system notifications and the
-/// network. Every timing decision lives in `RefreshPolicy`, `RefreshSchedule` and
+/// Wires `UsageCore` decisions to wall-clock sleeps and system notifications. Every timing decision lives in `RefreshPolicy`, `RefreshSchedule` and
 /// `ResetWatch`; this type only starts and awaits work.
 @MainActor
 @Observable
@@ -12,8 +11,6 @@ final class UsageStore {
     private(set) var state = AppState()
     /// Ticks at every whole minute so countdowns stay live.
     private(set) var now = Date()
-    /// When the next automatic fetch is due (used for the rate-limit banner).
-    private(set) var retryAt: Date?
     /// The session percent the open panel last showed. In memory only; it decides
     /// whether the next open plays the refill.
     var lastShownUsed: Int?
@@ -31,17 +28,18 @@ final class UsageStore {
     @ObservationIgnored private var resetSequenceActive = false
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
+    /// Last result of each source; `SourcePicker` merges them per window.
+    @ObservationIgnored private var cacheReading: UsageReading?
+    @ObservationIgnored private var statuslineReading: UsageReading?
+    @ObservationIgnored private var statuslineWatch: (any DispatchSourceFileSystemObject)?
     @ObservationIgnored private var scanning = false
     @ObservationIgnored private var lastScan: Date?
 
     init() {
-        client = UsageClient(
-            transport: URLSessionTransport(),
-            credentials: SecurityCLICredentialSource(),
-            refresher: CLITokenRefresher(),
-            now: { Date() })
+        client = UsageClient(cli: ClaudeCLI(), cache: UsageCache())
         startTicking()
         startWakeObserver()
+        watchStatusline()
         trigger(.launch)
         startScan()
     }
@@ -53,9 +51,8 @@ final class UsageStore {
         trigger(.panelOpened)
     }
 
-    /// Refresh button and Retry. Also lifts the pause that follows a denied Keychain read.
+    /// Refresh button and Retry.
     func refreshNow() {
-        schedule.paused = false
         trigger(.manual)
     }
 
@@ -63,7 +60,7 @@ final class UsageStore {
         let moment = Date()
         guard policy.shouldFetch(
             reason, now: moment, lastAttempt: schedule.lastAttempt, lastSuccess: schedule.lastSuccess,
-            backoffUntil: schedule.backoffUntil, inFlight: state.isFetching, paused: schedule.paused)
+            backoffUntil: schedule.backoffUntil, inFlight: state.isFetching)
         else { return }
 
         state.isFetching = true
@@ -86,12 +83,13 @@ final class UsageStore {
         switch result {
         case .success(let snapshot):
             schedule.recordSuccess(at: moment)
-            state.apply(success: snapshot, at: moment)
+            cacheReading = UsageReading(snapshot)
+            let merged = SourcePicker.merge(cacheReading, statuslineReading?.unexpired(at: moment)) ?? snapshot
+            state.apply(success: merged, at: moment)
         case .failure(let error):
             schedule.recordFailure(error, at: moment, policy: policy)
             state.apply(error: error)
         }
-        retryAt = schedule.nextDue(policy: policy)
         armResetWatch()
         scheduleNext()
     }
@@ -103,7 +101,7 @@ final class UsageStore {
     private func scheduleNext(floor: Date? = nil) {
         scheduleTask?.cancel()
         scheduleTask = nil
-        guard var due = schedule.nextDue(policy: policy) else { return }
+        var due = schedule.nextDue(policy: policy)
         if let floor { due = max(due, floor) }
         scheduleTask = Task { [weak self] in
             guard await Self.sleep(until: due), !Task.isCancelled, let self else { return }
@@ -141,7 +139,36 @@ final class UsageStore {
 
     private func tick() {
         now = Date()
+        readStatusline()
         if let lastScan, !calendar.isDate(lastScan, inSameDayAs: now) { startScan() }
+    }
+
+    // MARK: statusline file
+
+    /// The bridge replaces the file inside this folder, which is a write event on the folder.
+    private func watchStatusline() {
+        let folder = AppSupport.directory()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let descriptor = open(folder.path, O_EVTONLY)
+        guard descriptor >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: descriptor, eventMask: .write, queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.readStatusline() }
+        }
+        source.setCancelHandler { close(descriptor) }
+        source.resume()
+        statuslineWatch = source
+        readStatusline()
+    }
+
+    private func readStatusline() {
+        statuslineReading = StatuslineBridge.read()
+        // Expiry is judged on every call (each minute tick too), not only when the file changes.
+        let live = statuslineReading?.unexpired(at: Date())
+        guard let merged = SourcePicker.merge(cacheReading, live), merged != state.snapshot else { return }
+        state.update(snapshot: merged, at: Date())
+        armResetWatch()
     }
 
     // MARK: wake

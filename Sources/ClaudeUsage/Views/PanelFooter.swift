@@ -12,6 +12,7 @@ struct PanelFooter: View {
     var body: some View {
         HStack(spacing: 4) {
             Text(updatedText).font(.subheadline).foregroundStyle(.secondary)
+                .accessibilityLabel(UsageFormat.spokenUpdated(updatedText))
             Spacer()
             refreshControl
             Button(action: openSettings) {

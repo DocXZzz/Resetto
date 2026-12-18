@@ -24,7 +24,7 @@ struct UsagePanel: View {
             switch page {
             case .main:
                 PanelContent(
-                    state: store.state, now: store.now, retryAt: store.retryAt,
+                    state: store.state, now: store.now,
                     theme: ThemeID(stored: storedTheme), animating: isVisible && motionAllowed,
                     refill: refill, focusSettings: returnedFromSettings,
                     refillFinished: { shown(scene.pictureUsed) },
@@ -89,7 +89,6 @@ struct UsagePanel: View {
 struct PanelContent: View {
     let state: AppState
     let now: Date
-    let retryAt: Date?
     let theme: ThemeID
     let animating: Bool
     let refill: Refill?
@@ -111,12 +110,8 @@ struct PanelContent: View {
                 .accessibilityValue(rows.session.accessibilityValue)
                 .accessibilityHidden(state.signIn != nil)
             VStack(alignment: .leading, spacing: 12) {
-                if let banner = state.banner(now: now) {
-                    StatusBanner(
-                        model: presentBanner(
-                            banner, issue: state.issue, retryAt: retryAt, now: now,
-                            locale: .current, timeZone: .current),
-                        retry: retry)
+                if let banner = state.banner {
+                    StatusBanner(model: presentBanner(banner), retry: retry)
                 }
                 if let problem = state.signIn {
                     SignedOutView(problem: problem, retry: retry)
@@ -144,7 +139,7 @@ struct PanelContent: View {
 @MainActor
 private func panelPreview(_ state: AppState, theme: ThemeID) -> PanelContent {
     PanelContent(
-        state: state, now: Date(), retryAt: nil, theme: theme, animating: false, refill: nil,
+        state: state, now: Date(), theme: theme, animating: false, refill: nil,
         focusSettings: false, refillFinished: {}, retry: {}, refresh: {}, openSettings: {})
 }
 
@@ -156,14 +151,26 @@ private func panelPreview(_ state: AppState, theme: ThemeID) -> PanelContent {
 
 #Preview("Loading") { panelPreview(AppState(isFetching: true), theme: .moon) }
 
-#Preview("Signed out") {
+#Preview("Not signed in") {
     var state = previewState()
-    state.apply(error: .signIn(.expired))
+    state.apply(error: .signIn(.notSignedIn))
     return panelPreview(state, theme: .potion)
 }
 
-#Preview("Offline") {
+#Preview("Claude Code command not found") {
     var state = previewState()
-    state.apply(error: .offline)
+    state.apply(error: .signIn(.cliNotFound))
+    return panelPreview(state, theme: .moon)
+}
+
+#Preview("CLI failed") {
+    var state = previewState()
+    state.apply(error: .cliFailed(status: 124))
+    return panelPreview(state, theme: .potion)
+}
+
+#Preview("Format changed") {
+    var state = previewState()
+    state.apply(error: .formatChanged)
     return panelPreview(state, theme: .moon)
 }

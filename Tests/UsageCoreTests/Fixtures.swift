@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 enum Fixtures {
     static func data(_ name: String) throws -> Data {
@@ -11,4 +12,13 @@ enum Fixtures {
     }
 
     enum FixtureError: Error { case missing(String) }
+}
+
+/// Counts calls made from `@Sendable` closures.
+final class Counter: Sendable {
+    private let state = Mutex(0)
+    var value: Int { state.withLock { $0 } }
+    func increment() { state.withLock { $0 += 1 } }
+    /// Returns the count before incrementing.
+    func next() -> Int { state.withLock { defer { $0 += 1 }; return $0 } }
 }

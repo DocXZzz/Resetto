@@ -28,21 +28,10 @@ struct StatusBanner: View {
 }
 
 #Preview("Banners") {
-    let now = Date()
-    let banners: [(Banner, UsageCore.Issue?)] = [
-        (.stale(lastSuccess: now.addingTimeInterval(-25 * 60)), nil),
-        (.offline(since: now.addingTimeInterval(-600)), .offline),
-        (.formatChanged, .formatChanged),
-        (.error(status: 503, since: now.addingTimeInterval(-600)), .server(status: 503)),
-        (.error(status: nil, since: nil), .rateLimited),
-    ]
+    let banners: [Banner] = [.cliFailed(status: 124), .cliFailed(status: 3), .formatChanged]
     VStack(spacing: 8) {
         ForEach(banners.indices, id: \.self) { index in
-            StatusBanner(
-                model: presentBanner(
-                    banners[index].0, issue: banners[index].1, retryAt: now.addingTimeInterval(240),
-                    now: now, locale: .current, timeZone: .current),
-                retry: {})
+            StatusBanner(model: presentBanner(banners[index]), retry: {})
         }
     }
     .padding().frame(width: 300)

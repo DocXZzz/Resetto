@@ -22,6 +22,7 @@ public struct LabelModel: Equatable, Sendable {
 enum UsageSymbol {
     static let gauge = "gauge.with.dots.needle.33percent"
     static let signedOut = "person.crop.circle.badge.exclamationmark"
+    static let cliMissing = "terminal"
     static let problem = "exclamationmark.arrow.circlepath"
 
     static func forSeverity(_ severity: UsageSeverity) -> String {
@@ -83,12 +84,11 @@ private func drivingLimit(session: Candidate, weekly: Candidate?) -> Candidate {
 
 public func presentLabel(_ state: AppState, now: Date) -> LabelModel {
     if let problem = state.signIn {
-        let reason = switch problem {
-        case .notSignedIn: "Not signed in to Claude Code."
-        case .keychainDenied: "Keychain access needed."
-        case .expired: "Claude Code sign-in expired."
+        let (symbol, reason) = switch problem {
+        case .notSignedIn: (UsageSymbol.signedOut, "Sign in to Claude Code.")
+        case .cliNotFound: (UsageSymbol.cliMissing, "Claude Code command not found.")
         }
-        return LabelModel(icon: .symbol(UsageSymbol.signedOut), text: "—", accessibility: "Claude usage. \(reason)")
+        return LabelModel(icon: .symbol(symbol), text: "—", accessibility: "Claude usage. \(reason)")
     }
 
     guard let snapshot = state.snapshot else {
@@ -105,7 +105,8 @@ public func presentLabel(_ state: AppState, now: Date) -> LabelModel {
     let driver = drivingLimit(session: session, weekly: weekly)
     let phase = WindowPhase(driver.window, now: now, gaveUp: state.resetGaveUp)
 
-    let uncertain = state.issue != nil || state.isStale(now: now) || phase == .gaveUp
+    // The `?` marks an error, not data age.
+    let uncertain = state.issue != nil || phase == .gaveUp
     let mark = uncertain ? "?" : ""
     let prefix = driver.isWeekly ? "W " : ""
     let percent = "\(driver.percent)%"
@@ -138,11 +139,11 @@ public func presentLabel(_ state: AppState, now: Date) -> LabelModel {
 
     return LabelModel(
         icon: symbol == UsageSymbol.gauge ? .meter(used: driver.percent) : .symbol(symbol), text: text,
-        accessibility: accessibility(driver: driver, phase: phase, also: alsoWeekly, uncertain: uncertain))
+        accessibility: accessibility(driver: driver, phase: phase, also: alsoWeekly, refreshFailed: state.issue != nil))
 }
 
 private func accessibility(
-    driver: Candidate, phase: WindowPhase, also: Candidate?, uncertain: Bool
+    driver: Candidate, phase: WindowPhase, also: Candidate?, refreshFailed: Bool
 ) -> String {
     var parts: [String]
     if driver.severity == .limit {
@@ -162,6 +163,6 @@ private func accessibility(
     if let also {
         sentence += " Weekly \(also.percent) percent used, \(also.severity == .warning ? "warning" : also.severity == .critical ? "critical" : "limit reached")."
     }
-    if uncertain { sentence += " Data may be out of date." }
+    if refreshFailed { sentence += " Couldn't refresh usage." }
     return sentence
 }

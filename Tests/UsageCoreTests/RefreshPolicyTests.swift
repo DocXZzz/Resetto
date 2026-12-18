@@ -8,11 +8,11 @@ private let policy = RefreshPolicy()
 private func should(
     _ trigger: RefreshTrigger, now: Date = t,
     lastAttempt: Date? = nil, lastSuccess: Date? = nil, backoffUntil: Date? = nil,
-    inFlight: Bool = false, paused: Bool = false
+    inFlight: Bool = false
 ) -> Bool {
     policy.shouldFetch(
         trigger, now: now, lastAttempt: lastAttempt, lastSuccess: lastSuccess,
-        backoffUntil: backoffUntil, inFlight: inFlight, paused: paused)
+        backoffUntil: backoffUntil, inFlight: inFlight)
 }
 
 @Suite struct RefreshPolicyTests {
@@ -85,25 +85,18 @@ private func should(
         #expect(should(.timer, lastAttempt: t.addingTimeInterval(-50)) == false)
     }
 
-    @Test func pausedAllowsOnlyManual() {
-        for trigger in [RefreshTrigger.timer, .wake, .panelOpened, .resetPassed, .launch] {
-            #expect(should(trigger, paused: true) == false)
-        }
-        #expect(should(.manual, paused: true))
-    }
-
     @Test func wakeBurstProducesExactlyOneFetch() {
         var schedule = RefreshSchedule()
         schedule.recordAttempt(at: t)
         let woke = t.addingTimeInterval(3 * 3600)
         #expect(policy.shouldFetch(
             .wake, now: woke, lastAttempt: schedule.lastAttempt, lastSuccess: schedule.lastSuccess,
-            backoffUntil: schedule.backoffUntil, inFlight: false, paused: schedule.paused))
+            backoffUntil: schedule.backoffUntil, inFlight: false))
         schedule.recordAttempt(at: woke)
         #expect(policy.shouldFetch(
             .timer, now: woke.addingTimeInterval(1), lastAttempt: schedule.lastAttempt,
             lastSuccess: schedule.lastSuccess, backoffUntil: schedule.backoffUntil,
-            inFlight: false, paused: schedule.paused) == false)
+            inFlight: false) == false)
     }
 }
 
@@ -138,8 +131,8 @@ private func should(
 
     @Test func twoFailuresBackOffFourMinutesButIntervalWins() {
         var schedule = RefreshSchedule()
-        schedule.recordFailure(.server(status: 503), at: t, policy: policy)
-        schedule.recordFailure(.server(status: 503), at: t, policy: policy)
+        schedule.recordFailure(.cliFailed(status: 1), at: t, policy: policy)
+        schedule.recordFailure(.cliFailed(status: 1), at: t, policy: policy)
         #expect(schedule.failures == 2)
         #expect(schedule.backoffUntil == t.addingTimeInterval(240))
         #expect(schedule.nextDue(policy: policy) == t.addingTimeInterval(300))
@@ -147,58 +140,34 @@ private func should(
 
     @Test func fourFailuresBackOffFifteenMinutes() {
         var schedule = RefreshSchedule()
-        for _ in 0..<4 { schedule.recordFailure(.network, at: t, policy: policy) }
+        for _ in 0..<4 { schedule.recordFailure(.formatChanged, at: t, policy: policy) }
         #expect(schedule.backoffUntil == t.addingTimeInterval(900))
         #expect(schedule.nextDue(policy: policy) == t.addingTimeInterval(900))
     }
 
     @Test func successResetsFailuresAndBackoff() {
         var schedule = RefreshSchedule()
-        for _ in 0..<3 { schedule.recordFailure(.network, at: t, policy: policy) }
+        for _ in 0..<3 { schedule.recordFailure(.formatChanged, at: t, policy: policy) }
         schedule.recordSuccess(at: t)
         #expect(schedule.failures == 0)
         #expect(schedule.backoffUntil == nil)
-        #expect(schedule.paused == false)
         #expect(schedule.lastSuccess == t)
         #expect(schedule.nextDue(policy: policy) == t.addingTimeInterval(300))
     }
 
-    @Test func keychainDeniedPausesWithoutBackoff() {
-        var schedule = RefreshSchedule()
-        schedule.recordFailure(.signIn(.keychainDenied), at: t, policy: policy)
-        #expect(schedule.paused)
-        #expect(schedule.backoffUntil == nil)
-        #expect(schedule.nextDue(policy: policy) == nil)
-    }
-
-    @Test func successUnpauses() {
-        var schedule = RefreshSchedule()
-        schedule.recordFailure(.signIn(.keychainDenied), at: t, policy: policy)
-        schedule.recordSuccess(at: t.addingTimeInterval(10))
-        #expect(schedule.paused == false)
-        #expect(schedule.nextDue(policy: policy) == t.addingTimeInterval(310))
-    }
-
-    @Test(arguments: [SignInProblem.notSignedIn, .expired])
-    func otherSignInProblemsKeepPollingWithoutBackoff(problem: SignInProblem) {
+    @Test(arguments: [SignInProblem.notSignedIn, .cliNotFound])
+    func signInProblemsKeepPollingWithoutBackoff(problem: SignInProblem) {
         var schedule = RefreshSchedule()
         schedule.recordFailure(.signIn(problem), at: t, policy: policy)
-        #expect(schedule.paused == false)
         #expect(schedule.backoffUntil == nil)
         #expect(schedule.failures == 0)
         #expect(schedule.nextDue(policy: policy) == t.addingTimeInterval(300))
     }
 
-    @Test func rateLimitedUsesRetryAfterWhenLarger() {
+    @Test func cliFailureBacksOffLikeAFormatChange() {
         var schedule = RefreshSchedule()
-        schedule.recordFailure(.rateLimited(retryAfter: 1200), at: t, policy: policy)
-        #expect(schedule.backoffUntil == t.addingTimeInterval(1200))
-        #expect(schedule.nextDue(policy: policy) == t.addingTimeInterval(1200))
-    }
-
-    @Test func rateLimitedWithSmallRetryAfterKeepsBackoff() {
-        var schedule = RefreshSchedule()
-        schedule.recordFailure(.rateLimited(retryAfter: 5), at: t, policy: policy)
+        schedule.recordFailure(.cliFailed(status: 124), at: t, policy: policy)
+        #expect(schedule.failures == 1)
         #expect(schedule.backoffUntil == t.addingTimeInterval(120))
     }
 }

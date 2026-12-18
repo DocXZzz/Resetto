@@ -4,15 +4,15 @@ public enum UsageResponseParser {
     /// `five_hour` is required; `seven_day` is optional and dropped when invalid.
     /// Unknown keys are ignored.
     public static func parse(_ data: Data, fetchedAt: Date) throws(UsageFetchError) -> UsageSnapshot {
-        guard let raw = try? JSONDecoder().decode(RawResponse.self, from: data),
-              let session = raw.fiveHour?.window
-        else {
-            throw .formatChanged
-        }
-        return UsageSnapshot(session: session, weekly: raw.sevenDay?.window, fetchedAt: fetchedAt)
+        try snapshot(try? JSONDecoder().decode(RawResponse.self, from: data), fetchedAt: fetchedAt)
     }
 
-    private struct RawResponse: Decodable {
+    static func snapshot(_ raw: RawResponse?, fetchedAt: Date) throws(UsageFetchError) -> UsageSnapshot {
+        guard let session = raw?.fiveHour?.window else { throw .formatChanged }
+        return UsageSnapshot(session: session, weekly: raw?.sevenDay?.window, fetchedAt: fetchedAt)
+    }
+
+    struct RawResponse: Decodable {
         var fiveHour: RawWindow?
         var sevenDay: RawWindow?
 
@@ -28,7 +28,7 @@ public enum UsageResponseParser {
         }
     }
 
-    private struct RawWindow: Decodable {
+    struct RawWindow: Decodable {
         var utilization: Double
         var resetsAt: String?
 

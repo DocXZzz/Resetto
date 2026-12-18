@@ -31,7 +31,7 @@ private struct GoldenCase: Sendable, CustomTestStringConvertible {
 
 private let goldenCases: [GoldenCase] = {
     var failed = AppState()
-    failed.apply(error: .server(status: 503))
+    failed.apply(error: .cliFailed(status: 1))
     let shared: [(String, SceneModel, Int)] = [
         ("normal", model(42, 133), 8),
         ("blink", model(42, 133), 36),

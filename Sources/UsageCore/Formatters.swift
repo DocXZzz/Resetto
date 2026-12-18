@@ -49,10 +49,14 @@ public enum UsageFormat {
         guard let lastSuccess else {
             return attempted ? "Not updated yet" : "Loading usage…"
         }
-        let age = now.timeIntervalSince(lastSuccess)
+        let age = max(0, now.timeIntervalSince(lastSuccess))
         if age < 60 { return "Updated just now" }
-        if age <= 3600 { return "Updated \(Int(age / 60)) min ago" }
-        return "Updated " + clock(lastSuccess, locale: locale, timeZone: calendar.timeZone)
+        if age < 3600 { return "Updated \(Int(age / 60)) min ago" }
+        if age < 86_400 { return "Updated \(Int(age / 3600)) hr ago" }
+        if age < 7 * 86_400 {
+            return "Updated " + weekdayClock(lastSuccess, locale: locale, timeZone: calendar.timeZone)
+        }
+        return "Updated " + dateClock(lastSuccess, locale: locale, timeZone: calendar.timeZone)
     }
 
     // MARK: clock
@@ -65,6 +69,12 @@ public enum UsageFormat {
         date.formatted(
             Date.FormatStyle(locale: locale, timeZone: timeZone)
                 .weekday(.abbreviated).hour().minute())
+    }
+
+    public static func dateClock(_ date: Date, locale: Locale, timeZone: TimeZone) -> String {
+        date.formatted(
+            Date.FormatStyle(locale: locale, timeZone: timeZone)
+                .month(.abbreviated).day().hour().minute())
     }
 
     // MARK: spoken forms (accessibility)
@@ -87,6 +97,13 @@ public enum UsageFormat {
             pieces = [unit(p.minutes, "minute")]
         }
         return pieces.joined(separator: " ")
+    }
+
+    /// `Updated 2 hr ago` → `Updated 2 hours ago`; other `updated` texts pass through.
+    public static func spokenUpdated(_ text: String) -> String {
+        text.replacing(/(\d+) (hr|min) ago/) { m in
+            unit(Int(m.1) ?? 0, m.2 == "hr" ? "hour" : "minute") + " ago"
+        }
     }
 
     /// `840`, `306 thousand`, `1.2 million`.

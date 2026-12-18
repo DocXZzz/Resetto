@@ -30,10 +30,9 @@ public struct RefreshPolicy: Sendable {
 
     public func shouldFetch(
         _ trigger: RefreshTrigger, now: Date, lastAttempt: Date?, lastSuccess: Date?,
-        backoffUntil: Date?, inFlight: Bool, paused: Bool
+        backoffUntil: Date?, inFlight: Bool
     ) -> Bool {
         if inFlight { return false }
-        if paused { return trigger == .manual }
         if trigger == .manual { return true }
 
         if let backoffUntil, backoffUntil > now { return false }
@@ -54,18 +53,15 @@ public struct RefreshSchedule: Equatable, Sendable {
     public var lastSuccess: Date?
     public var failures: Int
     public var backoffUntil: Date?
-    /// Set after the Keychain was denied: only a manual refresh may fetch again.
-    public var paused: Bool
 
     public init(
         lastAttempt: Date? = nil, lastSuccess: Date? = nil, failures: Int = 0,
-        backoffUntil: Date? = nil, paused: Bool = false
+        backoffUntil: Date? = nil
     ) {
         self.lastAttempt = lastAttempt
         self.lastSuccess = lastSuccess
         self.failures = failures
         self.backoffUntil = backoffUntil
-        self.paused = paused
     }
 
     public mutating func recordAttempt(at time: Date) {
@@ -78,28 +74,21 @@ public struct RefreshSchedule: Equatable, Sendable {
         lastSuccess = time
         failures = 0
         backoffUntil = nil
-        paused = false
     }
 
     public mutating func recordFailure(_ error: UsageFetchError, at time: Date, policy: RefreshPolicy) {
         lastAttempt = time
         switch error {
-        case .signIn(.keychainDenied):
-            paused = true
-        case .signIn(.notSignedIn), .signIn(.expired):
+        case .signIn:
             break
-        case .rateLimited(let retryAfter):
-            failures += 1
-            backoffUntil = time.addingTimeInterval(policy.backoff(failures: failures, retryAfter: retryAfter))
-        case .offline, .formatChanged, .server, .network:
+        case .formatChanged, .cliFailed:
             failures += 1
             backoffUntil = time.addingTimeInterval(policy.backoff(failures: failures, retryAfter: nil))
         }
     }
 
-    /// nil while paused. Never attempted: `.distantPast` (due now).
-    public func nextDue(policy: RefreshPolicy) -> Date? {
-        if paused { return nil }
+    /// Never attempted: `.distantPast` (due now).
+    public func nextDue(policy: RefreshPolicy) -> Date {
         guard let lastAttempt else { return .distantPast }
         let regular = lastAttempt.addingTimeInterval(policy.interval)
         let due = max(regular, backoffUntil ?? .distantPast)

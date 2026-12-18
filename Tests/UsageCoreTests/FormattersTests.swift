@@ -59,6 +59,15 @@ import Testing
             calendar: Self.utcCalendar, locale: Self.enGB)
     }
 
+    @Test func spokenUpdatedSpellsOutUnits() {
+        #expect(UsageFormat.spokenUpdated("Updated 1 hr ago") == "Updated 1 hour ago")
+        #expect(UsageFormat.spokenUpdated("Updated 2 hr ago") == "Updated 2 hours ago")
+        #expect(UsageFormat.spokenUpdated("Updated 1 min ago") == "Updated 1 minute ago")
+        #expect(UsageFormat.spokenUpdated("Updated 12 min ago") == "Updated 12 minutes ago")
+        #expect(UsageFormat.spokenUpdated("Updated just now") == "Updated just now")
+        #expect(UsageFormat.spokenUpdated("Updated Mon 14:05") == "Updated Mon 14:05")
+    }
+
     @Test func updatedBeforeFirstAttempt() {
         #expect(updated(nil, attempted: false) == "Loading usage…")
     }
@@ -75,15 +84,38 @@ import Testing
         #expect(updated(Self.now.addingTimeInterval(-180), attempted: true) == "Updated 3 min ago")
     }
 
-    @Test func updatedAtExactlyAnHourIsStillRelative() {
-        #expect(updated(Self.now.addingTimeInterval(-3600), attempted: true) == "Updated 60 min ago")
+    @Test func updatedUnderAnHourIsMinutes() {
+        #expect(updated(Self.now.addingTimeInterval(-3599), attempted: true) == "Updated 59 min ago")
+        #expect(updated(Self.now.addingTimeInterval(-60), attempted: true) == "Updated 1 min ago")
     }
 
-    @Test func updatedOverAnHourUsesClock() {
-        let last = Self.now.addingTimeInterval(-3601)
-        let expected = "Updated " + UsageFormat.clock(last, locale: Self.enGB, timeZone: Self.utc)
+    @Test func updatedFromAnHourIsHours() {
+        #expect(updated(Self.now.addingTimeInterval(-3600), attempted: true) == "Updated 1 hr ago")
+        #expect(updated(Self.now.addingTimeInterval(-7200), attempted: true) == "Updated 2 hr ago")
+        #expect(updated(Self.now.addingTimeInterval(-86_399), attempted: true) == "Updated 23 hr ago")
+    }
+
+    @Test func updatedFromADayIsWeekdayAndClock() {
+        let last = Self.now.addingTimeInterval(-86_400)
+        let expected = "Updated " + UsageFormat.weekdayClock(last, locale: Self.enGB, timeZone: Self.utc)
         #expect(updated(last, attempted: true) == expected)
-        #expect(expected.range(of: #"^Updated \d{2}:\d{2}$"#, options: .regularExpression) != nil)
+        #expect(expected.range(of: #"^Updated [A-Z][a-z]{2} \d{2}:\d{2}$"#, options: .regularExpression) != nil)
+        let almostWeek = Self.now.addingTimeInterval(-7 * 86_400 + 1)
+        #expect(updated(almostWeek, attempted: true).hasPrefix("Updated " + UsageFormat.weekdayClock(
+            almostWeek, locale: Self.enGB, timeZone: Self.utc)))
+    }
+
+    @Test func updatedFromAWeekIsDateAndClock() {
+        let last = Self.now.addingTimeInterval(-7 * 86_400)
+        #expect(updated(last, attempted: true)
+            == "Updated " + UsageFormat.dateClock(last, locale: Self.enGB, timeZone: Self.utc))
+        #expect(UsageFormat.dateClock(
+            ISO8601DateFormatter().date(from: "2026-12-08T14:05:00Z")!, locale: Self.enGB, timeZone: Self.utc)
+            == "8 Dec at 14:05")
+    }
+
+    @Test func updatedInTheFutureCountsAsJustNow() {
+        #expect(updated(Self.now.addingTimeInterval(500), attempted: true) == "Updated just now")
     }
 
     // MARK: clock
