@@ -10,19 +10,14 @@ public struct RefreshPolicy: Sendable {
     public var minGap: TimeInterval = 60
     public var panelFreshness: TimeInterval = 60
 
-    /// Upper bound for a server-provided retry delay. Keeps any deadline finite and sane.
-    public static let maxRetryAfter: TimeInterval = 3600
-
     public init() {}
 
     private static let backoffSteps: [TimeInterval] = [120, 240, 480, 900]
 
-    /// 0 failures: 0. Failures 1...4: 120, 240, 480, 900; then 900. Never below `retryAfter`.
-    public func backoff(failures: Int, retryAfter: TimeInterval?) -> TimeInterval {
+    /// 0 failures: 0. Failures 1...4: 120, 240, 480, 900; then 900.
+    public func backoff(failures: Int) -> TimeInterval {
         guard failures > 0 else { return 0 }
-        let step = Self.backoffSteps[min(failures, Self.backoffSteps.count) - 1]
-        let hint = retryAfter.flatMap { $0.isFinite && $0 > 0 ? min($0, Self.maxRetryAfter) : nil } ?? 0
-        return max(step, hint)
+        return Self.backoffSteps[min(failures, Self.backoffSteps.count) - 1]
     }
 
     /// First delay is measured from the reset time, the others from the previous attempt.
@@ -83,7 +78,7 @@ public struct RefreshSchedule: Equatable, Sendable {
             break
         case .formatChanged, .cliFailed:
             failures += 1
-            backoffUntil = time.addingTimeInterval(policy.backoff(failures: failures, retryAfter: nil))
+            backoffUntil = time.addingTimeInterval(policy.backoff(failures: failures))
         }
     }
 
@@ -91,7 +86,6 @@ public struct RefreshSchedule: Equatable, Sendable {
     public func nextDue(policy: RefreshPolicy) -> Date {
         guard let lastAttempt else { return .distantPast }
         let regular = lastAttempt.addingTimeInterval(policy.interval)
-        let due = max(regular, backoffUntil ?? .distantPast)
-        return min(due, regular.addingTimeInterval(RefreshPolicy.maxRetryAfter))
+        return max(regular, backoffUntil ?? .distantPast)
     }
 }

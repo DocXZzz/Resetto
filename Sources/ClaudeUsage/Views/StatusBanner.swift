@@ -9,7 +9,7 @@ struct StatusBanner: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: model.symbol)
                 .font(.body)
-                .foregroundStyle(model.tint == .orange ? Color.orange : Color.secondary)
+                .foregroundStyle(Color.orange)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.title).font(.subheadline.weight(.semibold))

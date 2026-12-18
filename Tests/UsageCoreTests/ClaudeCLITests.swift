@@ -27,7 +27,6 @@ private func cli(_ runner: FakeRunner, executable: Set<String> = ["\(home)/.loca
         #expect(call.environment?["PATH"]?.contains(".local/bin") == true)
         #expect(call.currentDirectory == workDir)
         #expect(call.timeout == 60)
-        #expect(call.captureOutput == false)
     }
 
     @Test func createsTheEmptyWorkingDirectory() async throws {

@@ -54,10 +54,9 @@ public struct ClaudeCLI: Sendable {
             "PATH": "/opt/homebrew/bin:/usr/local/bin:\(home)/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
             "USER": NSUserName(),
         ]
-        // Output is discarded: a lingering grandchild holding the pipes must not hang the call.
-        let result = await runner.run(
+        let status = await runner.run(
             cli, Self.arguments, environment: environment,
-            currentDirectory: workingDirectory, timeout: 60, captureOutput: false)
-        guard result.status == 0 else { throw .cliFailed(status: Int(result.status)) }
+            currentDirectory: workingDirectory, timeout: 60)
+        guard status == 0 else { throw .cliFailed(status: Int(status)) }
     }
 }

@@ -6,7 +6,6 @@ import Testing
     @Test func cliTimeout() {
         let m = presentBanner(.cliFailed(status: 124))
         #expect(m.symbol == "exclamationmark.triangle.fill")
-        #expect(m.tint == .orange)
         #expect(m.title == "Couldn't update usage")
         #expect(m.message == "Claude Code took too long to answer. Try again.")
         #expect(m.showsRetry)
@@ -22,7 +21,6 @@ import Testing
     @Test func formatChanged() {
         let m = presentBanner(.formatChanged)
         #expect(m.symbol == "exclamationmark.triangle.fill")
-        #expect(m.tint == .orange)
         #expect(m.title == "Usage data format changed")
         #expect(m.message == "Claude Code's usage data changed. Resetto needs an update.")
         #expect(m.showsRetry == false)

@@ -123,7 +123,7 @@ private func reading(
         // Claude Code stops sending a window once it resets, so the file can keep an old one.
         let cache = reading(session: window(0, nil), at: t0)
         let lingering = reading(session: window(90, t0.addingTimeInterval(-600)), at: t0.addingTimeInterval(-900))
-        let merged = try #require(SourcePicker.merge(cache, lingering.unexpired(at: t0)))
+        let merged = try #require(SourcePicker.merge(cache: cache, statusline: lingering, now: t0))
         #expect(merged.session == window(0, nil))
         #expect(merged.fetchedAt == t0)
     }
@@ -132,14 +132,14 @@ private func reading(
         let cache = reading(session: window(10, reset1), weekly: nil, at: t0)
         let lingering = reading(
             session: nil, weekly: window(80, t0.addingTimeInterval(-1)), at: t0.addingTimeInterval(-900))
-        let merged = try #require(SourcePicker.merge(cache, lingering.unexpired(at: t0)))
+        let merged = try #require(SourcePicker.merge(cache: cache, statusline: lingering, now: t0))
         #expect(merged.weekly == nil)
     }
 
     @Test func liveStatuslineWindowStillBeatsANotStartedCacheWindow() throws {
         let cache = reading(session: window(0, nil), at: t0)
         let live = reading(session: window(12, reset1), at: t0.addingTimeInterval(5))
-        let merged = try #require(SourcePicker.merge(cache, live.unexpired(at: t0)))
+        let merged = try #require(SourcePicker.merge(cache: cache, statusline: live, now: t0))
         #expect(merged.session == window(12, reset1))
     }
 }

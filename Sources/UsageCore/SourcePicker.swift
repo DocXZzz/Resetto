@@ -45,6 +45,11 @@ public enum SourcePicker {
         return UsageSnapshot(session: window, weekly: weekly?.window, fetchedAt: times.max() ?? first.at)
     }
 
+    /// The cache is trusted as is; the statusline file first loses windows that already reset.
+    public static func merge(cache: UsageReading?, statusline: UsageReading?, now: Date) -> UsageSnapshot? {
+        merge(cache, statusline?.unexpired(at: now))
+    }
+
     private static func snapshot(_ reading: UsageReading) -> UsageSnapshot? {
         reading.session.map { UsageSnapshot(session: $0, weekly: reading.weekly, fetchedAt: reading.at) }
     }

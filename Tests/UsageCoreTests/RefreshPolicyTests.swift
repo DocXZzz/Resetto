@@ -23,14 +23,13 @@ private func should(
         #expect(policy.resetRetryDelays() == [10, 60, 120])
     }
 
-    static let backoffCases: [(Int, Double?, Double)] = [
-        (0, nil, 0), (1, nil, 120), (2, nil, 240), (3, nil, 480), (4, nil, 900), (5, nil, 900),
-        (9, nil, 900), (1, 600, 600), (4, 60, 900), (0, 600, 0),
+    static let backoffCases: [(Int, Double)] = [
+        (0, 0), (1, 120), (2, 240), (3, 480), (4, 900), (5, 900), (9, 900),
     ]
 
     @Test(arguments: backoffCases)
-    func backoff(failures: Int, retryAfter: Double?, expected: Double) {
-        #expect(policy.backoff(failures: failures, retryAfter: retryAfter) == expected)
+    func backoff(failures: Int, expected: Double) {
+        #expect(policy.backoff(failures: failures) == expected)
     }
 
     @Test func nothingFetchesWhileInFlight() {
@@ -97,23 +96,6 @@ private func should(
             .timer, now: woke.addingTimeInterval(1), lastAttempt: schedule.lastAttempt,
             lastSuccess: schedule.lastSuccess, backoffUntil: schedule.backoffUntil,
             inFlight: false) == false)
-    }
-}
-
-@Suite struct RefreshClampTests {
-    @Test(arguments: [Double.infinity, .nan, -5, 1e300])
-    func backoffNeverExceedsOneHourOrGoesNonFinite(retryAfter: Double) {
-        let value = RefreshPolicy().backoff(failures: 1, retryAfter: retryAfter)
-        #expect(value.isFinite)
-        #expect(value >= 120)
-        #expect(value <= 3600)
-    }
-
-    @Test func nextDueStaysFiniteForAbsurdBackoffUntil() {
-        let t = Date(timeIntervalSince1970: 1_800_000_000)
-        let schedule = RefreshSchedule(lastAttempt: t, backoffUntil: .distantFuture)
-        let due = schedule.nextDue(policy: RefreshPolicy())
-        #expect(due == t.addingTimeInterval(300 + 3600))
     }
 }
 

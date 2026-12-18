@@ -84,7 +84,7 @@ final class UsageStore {
         case .success(let snapshot):
             schedule.recordSuccess(at: moment)
             cacheReading = UsageReading(snapshot)
-            let merged = SourcePicker.merge(cacheReading, statuslineReading?.unexpired(at: moment)) ?? snapshot
+            let merged = SourcePicker.merge(cache: cacheReading, statusline: statuslineReading, now: moment) ?? snapshot
             state.apply(success: merged, at: moment)
         case .failure(let error):
             schedule.recordFailure(error, at: moment, policy: policy)
@@ -165,8 +165,9 @@ final class UsageStore {
     private func readStatusline() {
         statuslineReading = StatuslineBridge.read()
         // Expiry is judged on every call (each minute tick too), not only when the file changes.
-        let live = statuslineReading?.unexpired(at: Date())
-        guard let merged = SourcePicker.merge(cacheReading, live), merged != state.snapshot else { return }
+        let now = Date()
+        guard let merged = SourcePicker.merge(cache: cacheReading, statusline: statuslineReading, now: now),
+              merged != state.snapshot else { return }
         state.update(snapshot: merged, at: Date())
         armResetWatch()
     }
