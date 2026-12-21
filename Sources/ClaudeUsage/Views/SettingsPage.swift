@@ -46,11 +46,18 @@ struct SettingsPage: View {
             LaunchAtLoginRow()
             Divider()
             ClaudeCLIRow()
+            Divider()
+            Text(version).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(width: 300, alignment: .topLeading)
         .onAppear { backFocused = true }
+    }
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        return "Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
     }
 
     private var header: some View {
