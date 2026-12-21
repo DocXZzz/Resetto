@@ -20,7 +20,7 @@ The gear in the panel footer opens a settings page (⌘,). Esc or the back butto
 
 ## Requirements
 
-- macOS 26
+- macOS 26 on a Mac with Apple silicon (Intel Macs are not supported)
 - Claude subscription (Pro or Max), with the Claude Code command-line tool installed and signed in. The Claude desktop app alone is not enough. Resetto finds `claude` in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` or `/usr/local/bin` (native installer, Homebrew).
 
 ## Install
