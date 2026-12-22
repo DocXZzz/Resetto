@@ -1,13 +1,44 @@
+<div align="center">
+
 # Resetto
 
-A macOS menu bar app that shows your Claude Code usage limits at a glance.
+**Know when your Claude Code limit runs out, before it does.**
+
+A tiny pixel-art world in your macOS menu bar that shows how much Claude you have left and when it comes back.
+
+[**Download**](https://github.com/DocXZzz/resetto/releases/latest) · [Install](#install) · [How it works](#how-resetto-gets-your-usage) · [Privacy](#privacy)
+
+<img src="docs/images/panel.png" width="688" alt="Two Resetto panels. MP potion theme: 42% used, resets in 2h13m, with a wizard beside a half-full potion. Moon theme: 78% used with a warning, and a drowsy rabbit under a crescent moon.">
+
+</div>
+
+## Why Resetto
+
+You are deep in a refactor and Claude stops: limit reached. Resetto keeps the number in sight, so you can pace a session, finish the important part first, or plan a break around the reset.
+
+- **One glance.** `42% · 2h13m` in the menu bar: how much is used, and how long until reset. No need to stop and type `/usage`.
+- **Costs no quota.** Checking your usage makes no model call and spends no tokens.
+- **Private by design.** Resetto reads no token, never touches the Keychain and opens no network connection of its own. It asks the Claude Code you already have.
+- **Fun to look at.** Your quota is a potion or a moon, and someone lives next to it.
+
+## Watch your session drain
+
+<div align="center">
+<img src="docs/images/session.gif" width="624" alt="Animation of a session going from 0% to 100% used. The potion empties and the moon wanes while the wizard and the rabbit get drowsy and fall asleep.">
+</div>
+
+| Theme | Quota left | Time until reset | Your companion |
+|---|---|---|---|
+| **MP potion** | The potion in the flask | The campfire | A wizard |
+| **Moon** | The lit part of the moon | The ring around it | A rabbit |
+
+Your companion gets drowsy at 75% and falls asleep at 90%, for the session or the weekly limit, whichever is worse. When the session resets, the potion refills and the moon grows back.
 
 ## What it shows
 
-- Menu bar label such as `42% · 2h13m`: current usage and time until reset. At normal levels it starts with a small pixel icon that empties as the quota is used.
-- A pixel art scene at the top of the panel. The picture shows the session quota left, and the digits underneath show percent used and time until reset. A character falls drowsy and then asleep as the session or weekly limit fills up.
-- Session (5-hour) and weekly limits, each with its reset time.
-- Today: tokens and messages, read from local Claude Code logs in `~/.claude/projects` only. Today covers Claude Code only, not claude.ai or desktop chat.
+- **Menu bar:** current usage and time until reset. At normal levels it starts with a small pixel icon that empties as the quota is used.
+- **Session (5-hour) and weekly limits**, each with its reset time.
+- **Today:** tokens and messages, read from local Claude Code logs in `~/.claude/projects` only. Today covers Claude Code only, not claude.ai or desktop chat.
 
 ### Settings
 
