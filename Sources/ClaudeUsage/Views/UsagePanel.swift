@@ -9,7 +9,7 @@ struct UsagePanel: View {
     @State private var isVisible = false
     @State private var page = Page.main
     @State private var returnedFromSettings = false
-    /// Settings keeps the main page's height so the window does not jump.
+    /// Settings keeps the main page's height so the window does not jump; it scrolls when taller.
     @State private var mainHeight: CGFloat = 0
 
     private enum Page { case main, settings }
@@ -42,7 +42,7 @@ struct UsagePanel: View {
                         returnedFromSettings = true
                         page = .main
                     })
-                    .frame(minHeight: mainHeight, alignment: .top)
+                    .frame(height: mainHeight, alignment: .top)
             }
         }
         // One stable root: a page swap neither remounts the observer nor fetches again.

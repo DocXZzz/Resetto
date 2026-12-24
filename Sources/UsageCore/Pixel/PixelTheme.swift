@@ -29,7 +29,7 @@ public protocol PixelTheme: Sendable {
 }
 
 public enum ThemeID: String, CaseIterable, Identifiable, Sendable {
-    case potion, moon
+    case potion, moon, duck, sakura
 
     public var id: String { rawValue }
 
@@ -42,6 +42,8 @@ public enum ThemeID: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .potion: PotionTheme()
         case .moon: MoonTheme()
+        case .duck: DuckTheme()
+        case .sakura: SakuraTheme()
         }
     }
 }
@@ -89,12 +91,25 @@ extension PixelCanvas {
         rect(Double(x), Double(y), 1, 1, color)
     }
 
-    /// `?` or `…` in the middle of the picture when there is no value.
-    mutating func drawPlaceholder(_ placeholder: ScenePlaceholder?, centerY: Int) {
-        switch placeholder {
-        case nil: break
-        case .loading: PixelFont.draw("…", x: 45, y: centerY - 9, scale: 2, color: .cream, on: &self)
-        case .unknown: PixelFont.draw("?", x: 47, y: centerY - 5, scale: 2, color: .cream, on: &self)
+    /// `?` or `…` when there is no value, outlined to read on any background.
+    mutating func drawPlaceholder(_ placeholder: ScenePlaceholder?, centerX: Int, centerY: Int, frame: Int) {
+        guard let placeholder else { return }
+        let glyph = placeholder == .unknown
+            ? [".www.", "w...w", "....w", "..ww.", "..w..", ".....", "..w.."]
+            : ["ww.ww.ww", "ww.ww.ww"]
+        let left = centerX - glyph[0].count / 2, top = centerY - glyph.count / 2
+        let passes: [(Int, Int, PixelColor)] = [
+            (-1, 0, .ink), (1, 0, .ink), (0, -1, .ink), (0, 1, .ink), (1, 1, .ink), (-1, -1, .ink), (0, 0, .cream),
+        ]
+        for (dx, dy, color) in passes {
+            for (j, row) in glyph.enumerated() {
+                for (i, key) in row.enumerated() where key == "w" {
+                    // The dots appear one by one.
+                    if placeholder == .unknown || floorMod(frame, 12) >= i / 3 * 3 {
+                        plot(left + i + dx, top + j + dy, color)
+                    }
+                }
+            }
         }
     }
 
@@ -117,8 +132,9 @@ func floorMod(_ value: Int, _ modulus: Int) -> Int {
     return remainder < 0 ? remainder + modulus : remainder
 }
 
+/// Built on the exact remainder: dividing first is off by a last bit and moves pixels near a threshold.
 func floorRemainder(_ value: Double, _ modulus: Double) -> Double {
-    value - (value / modulus).rounded(.down) * modulus
+    (value.truncatingRemainder(dividingBy: modulus) + modulus).truncatingRemainder(dividingBy: modulus)
 }
 
 func roundHalfUp(_ value: Double) -> Int {

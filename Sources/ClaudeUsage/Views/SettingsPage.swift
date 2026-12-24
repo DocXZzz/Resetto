@@ -16,40 +16,47 @@ struct SettingsPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            header
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Theme").font(.subheadline).foregroundStyle(.secondary)
-                LazyVGrid(
-                    columns: [GridItem(.fixed(130), spacing: 12), GridItem(.fixed(130))],
-                    alignment: .leading, spacing: 12
-                ) {
-                    ForEach(ThemeID.allCases) { theme in
-                        ThemeCard(
-                            theme: theme, isSelected: theme == selected,
-                            model: scene.pictureUsed == nil ? .sample : scene, animating: animating
-                        ) { storedTheme = theme.rawValue }
+            header.padding(.horizontal, 14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Theme").font(.subheadline).foregroundStyle(.secondary)
+                        LazyVGrid(
+                            columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
+                            alignment: .leading, spacing: 12
+                        ) {
+                            ForEach(ThemeID.allCases) { theme in
+                                ThemeCard(
+                                    theme: theme, isSelected: theme == selected,
+                                    model: scene.pictureUsed == nil ? .sample : scene,
+                                    animating: animating && theme == selected
+                                ) { storedTheme = theme.rawValue }
+                            }
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("Theme")
                     }
+                    Divider()
+                    VStack(alignment: .leading, spacing: 4) {
+                        SettingToggle(title: "Motion", isOn: $motion).disabled(reduceMotion)
+                        Text(reduceMotion
+                            ? "Reduce Motion is on in System Settings, so the scene stays still."
+                            : "Animates the scene while the panel is open.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Divider()
+                    LaunchAtLoginRow()
+                    Divider()
+                    ClaudeCLIRow()
+                    Divider()
+                    Text(version).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
                 }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Theme")
+                .padding(.horizontal, 14)
             }
-            Divider()
-            VStack(alignment: .leading, spacing: 4) {
-                SettingToggle(title: "Motion", isOn: $motion).disabled(reduceMotion)
-                Text(reduceMotion
-                    ? "Reduce Motion is on in System Settings, so the scene stays still."
-                    : "Animates the scene while the panel is open.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Divider()
-            LaunchAtLoginRow()
-            Divider()
-            ClaudeCLIRow()
-            Divider()
-            Text(version).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicatorsFlash(onAppear: true)
         }
-        .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(width: 300, alignment: .topLeading)
         .onAppear { backFocused = true }
@@ -100,7 +107,8 @@ struct ThemeCard: View {
                     }
                 }
             }
-            .frame(width: 130, height: 118)
+            .frame(maxWidth: .infinity)
+            .frame(height: 118)
             .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary))
             .overlay(
                 RoundedRectangle(cornerRadius: 10)
@@ -376,8 +384,10 @@ private func cliRowPreview(
 
 #Preview("Settings") {
     SettingsPage(scene: .sample, animating: false, reduceMotion: false, back: {})
+        .frame(height: 504)
 }
 
 #Preview("Settings, Reduce Motion") {
     SettingsPage(scene: .sample, animating: false, reduceMotion: true, back: {})
+        .frame(height: 504)
 }
