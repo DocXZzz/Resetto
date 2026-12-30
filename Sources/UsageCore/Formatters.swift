@@ -41,6 +41,25 @@ public enum UsageFormat {
         return "\(tenths / 10).\(tenths % 10)\(million)"
     }
 
+    /// For a Today slot, 51 pt of bold pixel type: from 100M up there is no room for a decimal,
+    /// and a thousand of one unit is written in the next.
+    public static func slotTokens(_ n: Int) -> String {
+        if n < 99_950_000 { return tokens(n) }
+        let trillion = 1_000_000_000_000
+        for (unit, suffix) in [(1_000_000, "M"), (1_000_000_000, "B"), (trillion, "T")] {
+            let tenths = (n + unit / 20) / (unit / 10)
+            if tenths < 1000 { return "\(tenths / 10).\(tenths % 10)\(suffix)" }
+            let whole = (n + unit / 2) / unit
+            if whole < 1000 { return "\(whole)\(suffix)" }
+        }
+        return "\((n + trillion / 2) / trillion)T"
+    }
+
+    /// A message count stays exact while its digits fit the slot.
+    public static func slotMessages(_ n: Int) -> String {
+        n < 100_000 ? String(n) : slotTokens(n)
+    }
+
     // MARK: updated text
 
     public static func updated(
@@ -69,6 +88,11 @@ public enum UsageFormat {
         date.formatted(
             Date.FormatStyle(locale: locale, timeZone: timeZone)
                 .weekday(.abbreviated).hour().minute())
+    }
+
+    /// As shown in reset texts: the day and the time wrap together.
+    public static func shownWeekdayClock(_ date: Date, locale: Locale, timeZone: TimeZone) -> String {
+        weekdayClock(date, locale: locale, timeZone: timeZone).replacingOccurrences(of: " ", with: "\u{00A0}")
     }
 
     public static func dateClock(_ date: Date, locale: Locale, timeZone: TimeZone) -> String {

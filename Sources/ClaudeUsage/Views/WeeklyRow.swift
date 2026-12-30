@@ -1,76 +1,95 @@
 import SwiftUI
 import UsageCore
 
-extension UsageSeverity {
-    var tint: Color {
-        switch self {
-        case .normal: .accentColor
-        case .warning: .orange
-        case .critical, .limit: .red
-        }
-    }
-}
-
 struct WeeklyRow: View {
     let model: LimitRowModel
+    let theme: ThemeID
+
+    @Environment(\.skin) private var skin
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(model.title).font(.headline)
-                Text(model.subtitle).font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
-                if let severity = model.severity, let symbol = severity.symbolName {
-                    Image(systemName: symbol)
-                        .font(.subheadline)
-                        .foregroundStyle(severity.tint)
+        VStack(alignment: .leading, spacing: 0) {
+            // Long locales and 12-hour clocks: the second line gets a line of its own.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .bottom, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        title
+                        detail
+                    }
+                    Spacer(minLength: 9)
+                    percent
                 }
-                Text(model.percentText)
-                    .font(.title3.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .bottom, spacing: 0) {
+                        title
+                        Spacer(minLength: 9)
+                        percent
+                    }
+                    detail.fixedSize(horizontal: false, vertical: true)
+                }
             }
-            detail
+            switch model.showsItems {
+            case .shown:
+                WeeklyItemsRow(theme: theme, used: model.used ?? 0).padding(.top, 9)
+            case .spaceOnly:
+                WeeklyItemsRow(theme: theme, used: 0).padding(.top, 9).hidden()
+            case .hidden:
+                EmptyView()
+            }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(model.title), \(model.subtitle) limit")
+        .accessibilityLabel("Weekly, 7-day limit")
         .accessibilityValue(model.accessibilityValue)
     }
 
-    @ViewBuilder
-    private var detail: some View {
-        if let emphasis = model.detailEmphasis, model.detail.hasPrefix(emphasis) {
-            Text(emphasisedDetail(emphasis)).font(.subheadline)
-        } else {
-            Text(model.detail).font(.subheadline).foregroundStyle(.secondary)
+    private var title: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Text(model.title).pixelText(bold: true)
+            if let word = model.word, let icon = model.severity?.icon {
+                PixelIconView(rows: icon.rows, tint: .cream)
+                Text(word).pixelText()
+            }
         }
+        .foregroundStyle(Color(PixelColor.cream))
     }
 
-    private func emphasisedDetail(_ emphasis: String) -> AttributedString {
-        var head = AttributedString(emphasis)
-        head.font = .subheadline.weight(.semibold)
-        head.foregroundColor = .primary
-        var rest = AttributedString(String(model.detail.dropFirst(emphasis.count)))
-        rest.foregroundColor = .secondary
-        return head + rest
+    private var detail: some View {
+        Text(model.detail).pixelText().foregroundStyle(Color(skin.secondary))
+    }
+
+    private var percent: some View {
+        PixelTotal(value: model.percentText, unit: model.used == nil ? nil : "used")
     }
 }
 
 #Preview("Weekly states") {
-    VStack(alignment: .leading, spacing: 12) {
-        WeeklyRow(model: previewRows(session: 42, weekly: 18).weekly)
-        WeeklyRow(model: previewRows(session: 42, weekly: 82).weekly)
-        WeeklyRow(model: previewRows(session: 42, weekly: 94).weekly)
-        WeeklyRow(model: previewRows(session: 42, weekly: 100).weekly)
-        WeeklyRow(model: presentRows(AppState(), now: Date(), locale: .current, timeZone: .current).weekly)
+    EverySkin {
+        VStack(alignment: .leading, spacing: 15) {
+            ForEach([18.0, 82, 94, 103], id: \.self) {
+                WeeklyRow(model: previewRows(weekly: $0).weekly, theme: .potion)
+            }
+            WeeklyRow(
+                model: presentRows(AppState(), now: Date(), locale: .current, timeZone: .current).weekly,
+                theme: .potion)
+            WeeklyRow(
+                model: presentRows(
+                    AppState(attempted: true), now: Date(), locale: .current, timeZone: .current).weekly,
+                theme: .potion)
+            ForEach(["th_TH", "en_US"], id: \.self) {
+                WeeklyRow(
+                    model: presentRows(
+                        previewState(weekly: 100), now: Date(), locale: Locale(identifier: $0),
+                        timeZone: .current).weekly,
+                    theme: .potion)
+            }
+        }
+        .frame(width: 270)
     }
-    .padding().frame(width: 300)
 }
 
 @MainActor
-func previewRows(session: Double, weekly: Double = 18) -> (session: SessionStatusModel, weekly: LimitRowModel) {
-    let now = Date()
-    return presentRows(previewState(session: session, weekly: weekly), now: now, locale: .current, timeZone: .current)
+func previewRows(session: Double = 42, weekly: Double = 18) -> (session: SessionStatusModel, weekly: LimitRowModel) {
+    presentRows(previewState(session: session, weekly: weekly), now: Date(), locale: .current, timeZone: .current)
 }
 
 @MainActor

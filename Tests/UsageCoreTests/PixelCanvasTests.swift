@@ -58,10 +58,10 @@ import Testing
         #expect(PixelColor.allCases.map(\.rawValue).sorted() == Array("abcdefghiklmnoprstuvwy").sorted())
     }
 
-    @Test func rgbxLayout() {
+    @Test func rgbaLayout() {
         var canvas = PixelCanvas(width: 2, height: 1)
         canvas.rect(0, 0, 1, 1, .flame)
         #expect(PixelColor.flame.rgb == 0xD85A30)
-        #expect(canvas.rgbx() == [0xD8, 0x5A, 0x30, 0xFF, 0, 0, 0, 0xFF])
+        #expect(canvas.rgba() == [0xD8, 0x5A, 0x30, 0xFF, 0, 0, 0, 0])
     }
 }

@@ -54,33 +54,16 @@ public enum SceneFrame {
     public static let duration = 0.125
 }
 
-public func renderScene(
-    _ theme: any PixelTheme, _ model: SceneModel, frame: Int, strip: Bool
-) -> PixelCanvas {
-    var canvas = PixelCanvas(width: SceneLayout.width, height: strip ? SceneLayout.heightWithStrip : SceneLayout.sceneHeight)
+public func renderScene(_ theme: any PixelTheme, _ model: SceneModel, frame: Int) -> PixelCanvas {
+    var canvas = PixelCanvas(width: SceneLayout.width, height: SceneLayout.sceneHeight)
     theme.draw(model, frame: frame, on: &canvas)
-    if strip { drawStrip(model, on: &canvas) }
     return canvas
 }
 
 enum SceneLayout {
     static let width = 100
     static let sceneHeight = 76
-    static let stripHeight = 20
-    static let heightWithStrip = sceneHeight + stripHeight
-}
-
-private func drawStrip(_ model: SceneModel, on canvas: inout PixelCanvas) {
-    let top = SceneLayout.sceneHeight
-    canvas.rect(0, Double(top), SceneLayout.width, SceneLayout.stripHeight, .ink)
-    PixelFont.draw("USED", x: 5, y: top + 2, scale: 1, color: .glass, on: &canvas)
-    PixelFont.draw(
-        "RESET IN", x: 95 - PixelFont.width("RESET IN", scale: 1), y: top + 2, scale: 1,
-        color: .glass, on: &canvas)
-    PixelFont.draw(model.usedText, x: 5, y: top + 8, scale: 2, color: .cream, on: &canvas)
-    PixelFont.draw(
-        model.timeText, x: 95 - PixelFont.width(model.timeText, scale: 2), y: top + 8, scale: 2,
-        color: .cream, on: &canvas)
+    static let numberBarHeight = 20
 }
 
 // MARK: helpers shared by the themes

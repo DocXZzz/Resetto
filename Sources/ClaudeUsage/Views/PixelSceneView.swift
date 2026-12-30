@@ -5,11 +5,11 @@ import UsageCore
 /// The pixel scene. A closed panel draws nothing: the timer runs only while `animating`.
 struct PixelSceneView: View {
     enum Size {
-        case panel, thumbnail
+        /// The whole scene, or the 88×32 crop that Settings shows.
+        case panel, preview
 
-        var showsStrip: Bool { self == .panel }
         var points: CGSize {
-            self == .panel ? CGSize(width: 300, height: 288) : CGSize(width: 100, height: 76)
+            self == .panel ? CGSize(width: 300, height: 228) : CGSize(width: 264, height: 96)
         }
     }
 
@@ -99,23 +99,17 @@ private final class SceneNSView: NSView {
             model.pictureUsed = refill.pictureUsed(step: elapsedFrames(since: refillStart, at: now))
         }
         let frame = SceneFrame.still + elapsedFrames(since: start, at: now)
-        layer?.contents = cgImage(renderScene(scene.theme.theme, model, frame: frame, strip: scene.size.showsStrip))
+        var picture = renderScene(scene.theme.theme, model, frame: frame)
+        if scene.size == .preview {
+            let origin = scene.theme.previewOrigin
+            picture = picture.cropped(x: origin.x, y: origin.y, width: 88, height: 32)
+        }
+        layer?.contents = CGImage.pixelImage(picture)
     }
 
     private func elapsedFrames(since start: Date?, at now: Date) -> Int {
         guard let start else { return 0 }
         return Int((max(0, now.timeIntervalSince(start)) / SceneFrame.duration).rounded(.down))
-    }
-
-    private func cgImage(_ canvas: PixelCanvas) -> CGImage? {
-        guard let provider = CGDataProvider(data: Data(canvas.rgbx()) as CFData),
-              let space = CGColorSpace(name: CGColorSpace.sRGB)
-        else { return nil }
-        return CGImage(
-            width: canvas.width, height: canvas.height, bitsPerComponent: 8, bitsPerPixel: 32,
-            bytesPerRow: canvas.width * 4, space: space,
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
-            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 }
 
@@ -129,13 +123,12 @@ private final class SceneNSView: NSView {
     }
 }
 
-#Preview("Thumbnails") {
-    HStack(spacing: 12) {
+#Preview("Settings previews") {
+    VStack(spacing: 12) {
         ForEach(ThemeID.allCases) { theme in
             PixelSceneView(
-                theme: theme, model: .sample, refill: nil, animating: false, size: .thumbnail,
+                theme: theme, model: .sample, refill: nil, animating: false, size: .preview,
                 refillFinished: {})
-                .clipShape(RoundedRectangle(cornerRadius: 4))
         }
     }
     .padding()

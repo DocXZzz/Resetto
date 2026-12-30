@@ -58,14 +58,29 @@ private let goldenCases: [GoldenCase] = {
     }
 }()
 
-private func golden(_ name: String) throws -> [String] {
+private let numberBarCases: [(String, SceneModel)] = {
+    var failed = AppState()
+    failed.apply(error: .cliFailed(status: 1))
+    var gaveUp = state(session: 42, reset: now.addingTimeInterval(-5))
+    gaveUp.resetGaveUp = true
+    return [
+        ("normal", model(42, 133)),
+        ("limit", model(103, 48)),
+        ("loading", presentScene(AppState(), now: now)),
+        ("unknown", presentScene(failed, now: now)),
+        ("gave-up", presentScene(gaveUp, now: now)),
+        ("resetting", presentScene(state(session: 42, reset: now.addingTimeInterval(-5)), now: now)),
+    ]
+}()
+
+func golden(_ name: String) throws -> [String] {
     let url = try #require(
         Bundle.module.url(forResource: name, withExtension: "txt", subdirectory: "Fixtures/golden"))
     return try String(contentsOf: url, encoding: .utf8)
         .split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
 }
 
-private func firstDifference(_ actual: [String], _ expected: [String]) -> String {
+func firstDifference(_ actual: [String], _ expected: [String]) -> String {
     if actual.count != expected.count { return "row count \(actual.count), expected \(expected.count)" }
     for (index, pair) in zip(actual, expected).enumerated() where pair.0 != pair.1 {
         return "row \(index)\nactual:   \(pair.0)\nexpected: \(pair.1)"
@@ -82,7 +97,15 @@ private func isFilled(_ canvas: PixelCanvas) -> Bool {
     @Test(arguments: goldenCases)
     fileprivate func goldenScenes(_ item: GoldenCase) throws {
         let expected = try golden("\(item.theme.rawValue)-\(item.name)")
-        let actual = renderScene(item.theme.theme, item.model, frame: item.frame, strip: true).rows
+        let actual = renderScene(item.theme.theme, item.model, frame: item.frame).rows
+        #expect(actual == expected, Comment(rawValue: firstDifference(actual, expected)))
+    }
+
+    @Test(arguments: numberBarCases.map(\.0))
+    func goldenNumberBar(name: String) throws {
+        let model = try #require(numberBarCases.first { $0.0 == name }).1
+        let expected = try golden("hud-\(name)")
+        let actual = renderNumberBar(model).rows
         #expect(actual == expected, Comment(rawValue: firstDifference(actual, expected)))
     }
 
@@ -116,7 +139,7 @@ private func isFilled(_ canvas: PixelCanvas) -> Bool {
         var scene = SceneModel.sample
         scene.pictureUsed = used
         scene.time = nil
-        let canvas = renderScene(ThemeID.moon.theme, scene, frame: 8, strip: false)
+        let canvas = renderScene(ThemeID.moon.theme, scene, frame: 8)
         var disc = 0, lit = 0
         for y in -19...19 {
             for x in -19...19 where x * x + y * y <= 365 {
@@ -148,7 +171,7 @@ private func isFilled(_ canvas: PixelCanvas) -> Bool {
         scene.pictureUsed = used
         scene.placeholder = used == nil ? .unknown : nil
         for frame in stride(from: 0, to: 700, by: 7) {
-            let canvas = renderScene(theme.theme, scene, frame: frame, strip: true)
+            let canvas = renderScene(theme.theme, scene, frame: frame)
             #expect(isFilled(canvas), "frame \(frame)")
         }
     }
@@ -162,21 +185,11 @@ private func isFilled(_ canvas: PixelCanvas) -> Bool {
                     scene.pictureUsed = used
                     scene.time = time
                     scene.weeklyMood = mood
-                    let canvas = renderScene(theme.theme, scene, frame: 8, strip: true)
+                    let canvas = renderScene(theme.theme, scene, frame: 8)
                     #expect(isFilled(canvas), "used \(String(describing: used)), time \(String(describing: time)), \(mood)")
                 }
             }
         }
-    }
-
-    @Test(arguments: ThemeID.allCases)
-    func thumbnailIsSceneWithoutStrip(theme: ThemeID) {
-        let full = renderScene(theme.theme, .sample, frame: 8, strip: true)
-        let thumbnail = renderScene(theme.theme, .sample, frame: 8, strip: false)
-        #expect(full.height == 96)
-        #expect(thumbnail.height == 76)
-        #expect(thumbnail.width == 100)
-        #expect(thumbnail.rows == Array(full.rows.prefix(76)))
     }
 
     @Test(arguments: ThemeID.allCases)
@@ -190,8 +203,8 @@ private func isFilled(_ canvas: PixelCanvas) -> Bool {
             for var scene in [SceneModel.sample, untimed, loading] {
                 scene.weeklyMood = mood
                 for frame in [-1, -37, Int.min / 4, 1_000_000] {
-                    let canvas = renderScene(theme.theme, scene, frame: frame, strip: true)
-                    #expect(canvas.height == 96)
+                    let canvas = renderScene(theme.theme, scene, frame: frame)
+                    #expect(canvas.height == 76)
                 }
             }
         }

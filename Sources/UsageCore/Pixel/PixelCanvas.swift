@@ -102,12 +102,26 @@ public struct PixelCanvas: Equatable, Sendable {
         }
     }
 
-    /// 4 bytes per pixel, red green blue and an opaque byte. Empty pixels are black.
-    public func rgbx() -> [UInt8] {
+    /// A part of the canvas. Whatever lies outside is empty.
+    public func cropped(x: Int, y: Int, width: Int, height: Int) -> PixelCanvas {
+        var part = PixelCanvas(width: width, height: height)
+        for row in 0..<part.height {
+            for column in 0..<part.width {
+                part.pixels[row * part.width + column] = self[x + column, y + row]
+            }
+        }
+        return part
+    }
+
+    /// 4 bytes per pixel, red green blue alpha. Empty pixels are four zero bytes.
+    public func rgba() -> [UInt8] {
         var bytes = [UInt8]()
         bytes.reserveCapacity(pixels.count * 4)
         for pixel in pixels {
-            let rgb = pixel?.rgb ?? 0
+            guard let rgb = pixel?.rgb else {
+                bytes.append(contentsOf: [0, 0, 0, 0])
+                continue
+            }
             bytes.append(UInt8(truncatingIfNeeded: rgb >> 16))
             bytes.append(UInt8(truncatingIfNeeded: rgb >> 8))
             bytes.append(UInt8(truncatingIfNeeded: rgb))

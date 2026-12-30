@@ -12,7 +12,8 @@ import Testing
 
     @Test func widthsAtScaleOne() {
         #expect(PixelFont.width("USED", scale: 1) == 15)
-        #expect(PixelFont.width("RESET IN", scale: 1) == 29)
+        #expect(PixelFont.width("RESET IN", scale: 1) == 31)
+        #expect(PixelFont.width("SESSION USED", scale: 1) == 47)
     }
 
     @Test func unknownCharactersTakeNoSpace() {
