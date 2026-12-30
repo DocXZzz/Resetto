@@ -1,16 +1,15 @@
-import CoreGraphics
+import AppKit
 import SwiftUI
 import UsageCore
 
-/// The pixel scene. One image per frame, shown scaled with no interpolation.
-/// The timeline is paused unless `animating`, so a closed panel draws nothing.
+/// The pixel scene. A closed panel draws nothing: the timer runs only while `animating`.
 struct PixelSceneView: View {
     enum Size {
-        case panel, thumbnail
+        /// The whole scene, or the 88×32 crop that Settings shows.
+        case panel, preview
 
-        var showsStrip: Bool { self == .panel }
         var points: CGSize {
-            self == .panel ? CGSize(width: 300, height: 288) : CGSize(width: 100, height: 76)
+            self == .panel ? CGSize(width: 300, height: 228) : CGSize(width: 264, height: 96)
         }
     }
 
@@ -21,79 +20,100 @@ struct PixelSceneView: View {
     let size: Size
     let refillFinished: () -> Void
 
-    /// Set when animation begins and cleared when it ends: view state outlives a close.
-    @State private var start: Date?
-    @State private var refillStart: Date?
-
-    private struct Clocks: Equatable {
-        var animating: Bool
-        var hasRefill: Bool
-    }
-
     var body: some View {
-        TimelineView(.animation(minimumInterval: SceneFrame.duration, paused: !animating)) { context in
-            let step = refillStep(at: context.date)
-            let finished = refill?.isFinished(step: step)
-            sceneImage(frame: frame(at: context.date), step: step)
-                .onChange(of: finished) { _, done in
-                    if done == true { refillFinished() }
-                }
-        }
-        .frame(width: size.points.width, height: size.points.height)
-        .onChange(of: Clocks(animating: animating, hasRefill: refill != nil), initial: true) { _, clocks in
-            start = clocks.animating ? (start ?? Date()) : nil
-            // A refill that changes its end value keeps its clock.
-            refillStart = clocks.animating && clocks.hasRefill ? (refillStart ?? Date()) : nil
-        }
-    }
-
-    private func frame(at date: Date) -> Int {
-        guard let start else { return SceneFrame.still }
-        return SceneFrame.still + elapsedFrames(since: start, at: date)
-    }
-
-    private func refillStep(at date: Date) -> Int {
-        guard let refillStart else { return 0 }
-        return elapsedFrames(since: refillStart, at: date)
-    }
-
-    private func elapsedFrames(since start: Date, at date: Date) -> Int {
-        Int((max(0, date.timeIntervalSince(start)) / SceneFrame.duration).rounded(.down))
-    }
-
-    /// Only the picture drains; the digits already show the new values.
-    private func shownModel(step: Int) -> SceneModel {
-        var shown = model
-        if let refill { shown.pictureUsed = refill.pictureUsed(step: step) }
-        return shown
-    }
-
-    @ViewBuilder
-    private func sceneImage(frame: Int, step: Int) -> some View {
-        let canvas = renderScene(theme.theme, shownModel(step: step), frame: frame, strip: size.showsStrip)
-        if let image = Self.cgImage(canvas) {
-            Image(decorative: image, scale: 1)
-                .resizable()
-                .interpolation(.none)
-                .antialiased(false)
-        } else {
-            Color.clear
-        }
-    }
-
-    private static func cgImage(_ canvas: PixelCanvas) -> CGImage? {
-        guard let provider = CGDataProvider(data: Data(canvas.rgbx()) as CFData),
-              let space = CGColorSpace(name: CGColorSpace.sRGB)
-        else { return nil }
-        return CGImage(
-            width: canvas.width, height: canvas.height, bitsPerComponent: 8, bitsPerPixel: 32,
-            bytesPerRow: canvas.width * 4, space: space,
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
-            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        SceneLayer(scene: self).frame(width: size.points.width, height: size.points.height)
     }
 }
 
-#Preview("Both themes") {
+/// Frames go straight to a layer: as SwiftUI state, each one would lay out the whole panel again.
+private struct SceneLayer: NSViewRepresentable {
+    let scene: PixelSceneView
+
+    func makeNSView(context: Context) -> SceneNSView { SceneNSView() }
+
+    func updateNSView(_ view: SceneNSView, context: Context) { view.update(scene) }
+
+    static func dismantleNSView(_ view: SceneNSView, coordinator: ()) { view.stop() }
+}
+
+private final class SceneNSView: NSView {
+    private var scene: PixelSceneView?
+    private var timer: Timer?
+    /// Set when animation begins and cleared when it ends: the view outlives a close.
+    private var start: Date?
+    private var refillStart: Date?
+    private var finished: Bool?
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        layer?.magnificationFilter = .nearest
+        layer?.minificationFilter = .nearest
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Clicks and tooltips belong to the SwiftUI views around the picture.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func update(_ scene: PixelSceneView) {
+        self.scene = scene
+        let now = Date()
+        start = scene.animating ? (start ?? now) : nil
+        // A refill that changes its end value keeps its clock.
+        refillStart = scene.animating && scene.refill != nil ? (refillStart ?? now) : nil
+        if refillStart == nil { finished = nil }
+        if !scene.animating {
+            stop()
+        } else if timer == nil {
+            let timer = Timer(timeInterval: SceneFrame.duration, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+            // Common modes: the scene keeps moving while Settings scrolls.
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
+        }
+        show(at: now)
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func tick() {
+        let now = Date()
+        show(at: now)
+        let done = scene?.refill?.isFinished(step: elapsedFrames(since: refillStart, at: now))
+        defer { finished = done }
+        if done == true, finished != true { scene?.refillFinished() }
+    }
+
+    private func show(at now: Date) {
+        guard let scene else { return }
+        var model = scene.model
+        // Only the picture drains; the digits already show the new values.
+        if let refill = scene.refill {
+            model.pictureUsed = refill.pictureUsed(step: elapsedFrames(since: refillStart, at: now))
+        }
+        let frame = SceneFrame.still + elapsedFrames(since: start, at: now)
+        var picture = renderScene(scene.theme.theme, model, frame: frame)
+        if scene.size == .preview {
+            let origin = scene.theme.previewOrigin
+            picture = picture.cropped(x: origin.x, y: origin.y, width: 88, height: 32)
+        }
+        layer?.contents = CGImage.pixelImage(picture)
+    }
+
+    private func elapsedFrames(since start: Date?, at now: Date) -> Int {
+        guard let start else { return 0 }
+        return Int((max(0, now.timeIntervalSince(start)) / SceneFrame.duration).rounded(.down))
+    }
+}
+
+#Preview("All themes") {
     HStack(spacing: 12) {
         ForEach(ThemeID.allCases) { theme in
             PixelSceneView(
@@ -103,13 +123,12 @@ struct PixelSceneView: View {
     }
 }
 
-#Preview("Thumbnails") {
-    HStack(spacing: 12) {
+#Preview("Settings previews") {
+    VStack(spacing: 12) {
         ForEach(ThemeID.allCases) { theme in
             PixelSceneView(
-                theme: theme, model: .sample, refill: nil, animating: false, size: .thumbnail,
+                theme: theme, model: .sample, refill: nil, animating: false, size: .preview,
                 refillFinished: {})
-                .clipShape(RoundedRectangle(cornerRadius: 4))
         }
     }
     .padding()

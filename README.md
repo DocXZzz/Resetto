@@ -8,7 +8,7 @@ A tiny pixel-art world in your macOS menu bar that shows how much Claude you hav
 
 [**Download**](https://github.com/DocXZzz/resetto/releases/latest) · [Install](#install) · [How it works](#how-resetto-gets-your-usage) · [Privacy](#privacy)
 
-<img src="docs/images/panel.png" width="688" alt="Two Resetto panels. MP potion theme: 42% used, resets in 2h13m, with a wizard beside a half-full potion. Moon theme: 78% used with a warning, and a drowsy rabbit under a crescent moon.">
+<img src="docs/images/panel.png" width="688" alt="Two Resetto panels in pixel art. MP potion theme: 42% used, resets in 2h13m, and a wizard beside a half-full potion says: Plenty of mana left. Moon theme: 78% used, and a drowsy rabbit under a crescent moon warns: The moon is thinning.">
 
 </div>
 
@@ -19,7 +19,7 @@ You are deep in a refactor and Claude stops: limit reached. Resetto keeps the nu
 - **One glance.** `42% · 2h13m` in the menu bar: how much is used, and how long until reset. No need to stop and type `/usage`.
 - **Costs no quota.** Checking your usage makes no model call and spends no tokens.
 - **Private by design.** Resetto reads no token, never touches the Keychain and opens no network connection of its own. It asks the Claude Code you already have.
-- **Fun to look at.** Your quota is a potion or a moon, and someone lives next to it.
+- **Fun to look at.** Your quota is a potion, a moon, a bath or a cherry tree, and someone lives next to it and tells you how it is going. The whole panel is pixel art, with its own colors for each theme.
 
 ## Watch your session drain
 
@@ -31,20 +31,22 @@ You are deep in a refactor and Claude stops: limit reached. Resetto keeps the nu
 |---|---|---|---|
 | **MP potion** | The potion in the flask | The campfire | A wizard |
 | **Moon** | The lit part of the moon | The ring around it | A rabbit |
+| **Rubber duck** | The water in the tub | The candle | A duck |
+| **Sakura** | The blossoms, one for each percent | The lanterns | A cat |
 
-Your companion gets drowsy at 75% and falls asleep at 90%, for the session or the weekly limit, whichever is worse. When the session resets, the potion refills and the moon grows back.
+Your companion gets drowsy at 75% and falls asleep at 90%, for the session or the weekly limit, whichever is worse. When the session resets, the picture fills up again.
 
 ## What it shows
 
 - **Menu bar:** current usage and time until reset. At normal levels it starts with a small pixel icon that empties as the quota is used.
-- **Session (5-hour) and weekly limits**, each with its reset time.
+- **Session (5-hour) and weekly limits**, each with its reset time. Ten small potions, moons, ducks or blossoms show how much of the week is left.
 - **Today:** tokens and messages, read from local Claude Code logs in `~/.claude/projects` only. Today covers Claude Code only, not claude.ai or desktop chat.
 
 ### Settings
 
 The gear in the panel footer opens a settings page (⌘,). Esc or the back button returns to the panel.
 
-- Theme: MP potion or Moon. The choice applies at once, to the scene and the menu bar icon.
+- Theme: MP potion, Moon, Rubber duck or Sakura. The choice applies at once, to the scene and the menu bar icon.
 - Motion: animates the scene while the panel is open, and stops when it closes. It stays still when Reduce Motion is on in System Settings.
 - Launch at login: works once the app is in `/Applications`.
 - Live updates from Claude Code CLI: Connect (optional) refreshes the numbers after every message in Claude Code in Terminal. Move the app to `/Applications` first. See [How Resetto gets your usage](#how-resetto-gets-your-usage).
@@ -83,6 +85,8 @@ Build and test:
 swift build -Xswiftc -warnings-as-errors
 swift test -Xswiftc -warnings-as-errors
 ```
+
+The pixel font in `Resources/Fonts` is drawn by `scripts/pixel-font.mjs`. Run it with Node only if you change the letters.
 
 Bundle, then open:
 

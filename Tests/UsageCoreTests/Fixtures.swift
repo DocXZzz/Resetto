@@ -20,5 +20,10 @@ final class Counter: Sendable {
     var value: Int { state.withLock { $0 } }
     func increment() { state.withLock { $0 += 1 } }
     /// Returns the count before incrementing.
-    func next() -> Int { state.withLock { defer { $0 += 1 }; return $0 } }
+    func next() -> Int {
+        state.withLock { count in
+            defer { count += 1 }
+            return count
+        }
+    }
 }

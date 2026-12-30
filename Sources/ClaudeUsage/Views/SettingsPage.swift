@@ -2,7 +2,7 @@ import SwiftUI
 import UsageCore
 
 struct SettingsPage: View {
-    /// What the thumbnails draw; the sample while there is no data.
+    /// What the preview draws; the sample while there is no data.
     let scene: SceneModel
     let animating: Bool
     let reduceMotion: Bool
@@ -10,108 +10,180 @@ struct SettingsPage: View {
 
     @AppStorage(Preferences.themeKey) private var storedTheme = ThemeID.potion.rawValue
     @AppStorage(Preferences.motionKey) private var motion = Preferences.defaultMotion
+    @Environment(\.skin) private var skin
     @AccessibilityFocusState private var backFocused: Bool
+    @State private var moreBelow = false
 
     private var selected: ThemeID { ThemeID(stored: storedTheme) }
+    /// Empty room under the version; cut off alone, it is not worth an arrow.
+    private let endPadding: CGFloat = 18
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 0) {
             header
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Theme").font(.subheadline).foregroundStyle(.secondary)
-                LazyVGrid(
-                    columns: [GridItem(.fixed(130), spacing: 12), GridItem(.fixed(130))],
-                    alignment: .leading, spacing: 12
-                ) {
-                    ForEach(ThemeID.allCases) { theme in
-                        ThemeCard(
-                            theme: theme, isSelected: theme == selected,
-                            model: scene.pictureUsed == nil ? .sample : scene, animating: animating
-                        ) { storedTheme = theme.rawValue }
-                    }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Theme")
+            ScrollView {
+                content.padding(.horizontal, 15)
             }
-            Divider()
-            VStack(alignment: .leading, spacing: 4) {
+            // `.hidden` may still show a bar with a mouse, and the bar takes width.
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
+            .onScrollGeometryChange(for: Bool.self, of: { $0.contentSize.height - $0.visibleRect.maxY > endPadding }) {
+                moreBelow = $1
+            }
+            .overlay(alignment: .bottom) {
+                if moreBelow {
+                    PixelIconView(rows: pointerDown, tint: skin.accent, pixel: 3)
+                        // The text scrolls under this plate, never under the bare arrow.
+                        .padding(3)
+                        .pixelFrame(fill: skin.ground, border: skin.ground)
+                        .padding(.bottom, 3)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .foregroundStyle(Color(PixelColor.cream))
+        .frame(width: 300, alignment: .top)
+        .onAppear { backFocused = true }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Button(action: back) { PixelKeyIcon(.back) }
+                .buttonStyle(PixelKeyStyle())
+                .keyboardShortcut(.cancelAction)
+                .help("Back (Esc)")
+                .accessibilityLabel("Back")
+                .accessibilityFocused($backFocused)
+            Text("Settings").pixelText(bold: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 15)
+        .frame(height: 48)
+        .padding(.bottom, 3)
+        .background(Color(skin.bar))
+        .overlay(alignment: .bottom) { Color(skin.rule).frame(height: 3) }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PixelSceneView(
+                theme: selected, model: scene.pictureUsed == nil ? .sample : scene, refill: nil,
+                animating: animating, size: .preview, refillFinished: {})
+                .background { PixelFrame().fill(Color(skin.previewFrame)).padding(-3) }
+                .accessibilityHidden(true)
+                .padding(.top, 15)
+                .padding(.horizontal, 3)
+            ThemePicker(selected: selected) { storedTheme = $0.rawValue }
+                .padding(.top, 27)
+                .padding(.horizontal, 3)
+            HStack(spacing: 9) {
+                Text(selected.theme.name).pixelText(bold: true)
+                Spacer(minLength: 0)
+                Text(selected.companion).pixelText().foregroundStyle(Color(skin.secondary)).padding(.top, 3)
+            }
+            .padding(.top, 12)
+            rule
+            VStack(alignment: .leading, spacing: 3) {
                 SettingToggle(title: "Motion", isOn: $motion).disabled(reduceMotion)
                 Text(reduceMotion
                     ? "Reduce Motion is on in System Settings, so the scene stays still."
                     : "Animates the scene while the panel is open.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .pixelText()
                     .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(Color(skin.secondary))
             }
-            Divider()
+            rule
             LaunchAtLoginRow()
-            Divider()
+            rule
             ClaudeCLIRow()
-            Divider()
-            Text(version).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+            Text(version)
+                .pixelText()
+                .foregroundStyle(Color(skin.secondary))
+                .textSelection(.enabled)
+                .padding(.top, 15)
+                .padding(.bottom, endPadding)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(width: 300, alignment: .topLeading)
-        .onAppear { backFocused = true }
+    }
+
+    private var rule: some View {
+        PixelRule().padding(.top, 15).padding(.bottom, 12)
     }
 
     private var version: String {
         let info = Bundle.main.infoDictionary
         return "Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
     }
+}
 
-    private var header: some View {
-        HStack(spacing: 0) {
-            Button(action: back) {
-                Image(systemName: "chevron.left").frame(width: 24, height: 24).contentShape(Rectangle())
+/// Points at the chosen portrait, and at what is left to scroll to.
+private let pointerDown = ["#####", ".###.", "..#.."]
+
+private struct ThemePicker: View {
+    let selected: ThemeID
+    let select: (ThemeID) -> Void
+
+    /// Each one renders a whole scene to cut out a face.
+    private static let faces = Dictionary(uniqueKeysWithValues: ThemeID.allCases.map { ($0, portrait($0)) })
+
+    var body: some View {
+        HStack(spacing: 16) {
+            ForEach(ThemeID.allCases) { theme in
+                Button { select(theme) } label: {
+                    if let face = Self.faces[theme] { PixelImage(canvas: face, pixel: 3) }
+                }
+                .buttonStyle(PortraitStyle(isSelected: theme == selected))
+                .help(theme.theme.name)
+                .accessibilityLabel(theme.theme.name)
+                .accessibilityAddTraits(theme == selected ? .isSelected : [])
             }
-            .buttonStyle(.borderless)
-            .offset(x: -6)
-            .keyboardShortcut(.cancelAction)
-            .help("Back (Esc)")
-            .accessibilityLabel("Back")
-            .accessibilityFocused($backFocused)
-            Text("Settings").font(.headline)
-            Spacer(minLength: 0)
         }
-        .frame(height: 24)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Theme")
     }
 }
 
-struct ThemeCard: View {
-    let theme: ThemeID
+/// The chosen portrait is bright, framed in the accent and marked; the others are dimmed.
+private struct PortraitStyle: PrimitiveButtonStyle {
     let isSelected: Bool
-    let model: SceneModel
-    let animating: Bool
-    let select: () -> Void
 
-    var body: some View {
-        Button(action: select) {
-            VStack(spacing: 8) {
-                PixelSceneView(
-                    theme: theme, model: model, refill: nil, animating: animating,
-                    size: .thumbnail, refillFinished: {})
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .accessibilityHidden(true)
-                HStack(spacing: 4) {
-                    Text(theme.theme.name).font(.body)
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+    func makeBody(configuration: Configuration) -> some View {
+        FocusedButton(configuration: configuration) { Drawn(isSelected: isSelected, isFocused: $0) }
+    }
+
+    private struct Drawn: ButtonStyle {
+        let isSelected: Bool
+        let isFocused: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
+            Face(isSelected: isSelected, isFocused: isFocused, configuration: configuration)
+        }
+    }
+
+    private struct Face: View {
+        let isSelected: Bool
+        let isFocused: Bool
+        let configuration: ButtonStyleConfiguration
+
+        @Environment(\.skin) private var skin
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .overlay { Color(.sRGB, white: 0, opacity: isSelected || hovering ? 0 : 0.38) }
+                .background { PixelFrame().fill(Color(isSelected ? skin.accent : skin.slot)).padding(-3) }
+                .overlay {
+                    if isFocused {
+                        Rectangle().strokeBorder(Color(skin.accent), lineWidth: 3).padding(-6)
                     }
                 }
-            }
-            .frame(width: 130, height: 118)
-            .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(
-                        isSelected ? Color.accentColor : Color(nsColor: .separatorColor),
-                        lineWidth: isSelected ? 2 : 1))
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(alignment: .top) {
+                    if isSelected {
+                        PixelIconView(rows: pointerDown, tint: skin.accent, pixel: 3).offset(y: -15)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(theme.theme.name)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -122,22 +194,21 @@ struct SettingToggle: View {
 
     var body: some View {
         HStack {
-            Text(title).accessibilityHidden(true)
+            Text(title).pixelText().accessibilityHidden(true)
             Spacer(minLength: 8)
             Toggle(title, isOn: $isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .toggleStyle(PixelSwitchStyle())
         }
     }
 }
 
 struct LaunchAtLoginRow: View {
+    @Environment(\.skin) private var skin
     @State private var login = LaunchAtLogin()
     @State private var loginError: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
             SettingToggle(
                 title: "Launch at login",
                 isOn: Binding(
@@ -152,232 +223,32 @@ struct LaunchAtLoginRow: View {
                     }))
                 .help(login.runsFromApplications ? "" : "Move Resetto to Applications first")
             if login.status == .requiresApproval {
-                Button("Approve in System Settings") { login.openSystemSettings() }
-                    .buttonStyle(.link)
-                    .controlSize(.small)
+                Button { login.openSystemSettings() } label: { PixelKeyTitle("Approve in System Settings") }
+                    .buttonStyle(PixelKeyStyle())
+                    .padding(.top, 6)
             }
             if let loginError {
-                Text(loginError).font(.subheadline).foregroundStyle(.secondary)
+                Text(loginError)
+                    .pixelText()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(Color(skin.secondary))
+                    .padding(.top, 3)
             }
         }
         .onAppear { login.refresh() }
     }
 }
 
-/// Connects Resetto as Claude Code's status line, so the CLI pushes new numbers after every
-/// message. The desktop app never runs a status line.
-struct ClaudeCLIRow: View {
-    private typealias Status = ClaudeSettingsInstaller.Status
-
-    private let installer: ClaudeSettingsInstaller
-    @State private var status = Status.notConnected
-    @State private var writeFailed: Bool
-    @State private var copied = false
-    @State private var copiedReset: Task<Void, Never>?
-
-    /// `writeFailed` only seeds previews; at run time it is set by a failed action.
-    init(installer: ClaudeSettingsInstaller = ClaudeSettingsInstaller(), writeFailed: Bool = false) {
-        self.installer = installer
-        _writeFailed = State(initialValue: writeFailed)
-    }
-
-    private var translocated: Bool { installer.isTranslocated }
-    private var moved: Bool { status == .moved }
-    private var canWrite: Bool { !translocated }
-    private let moveFirst = "Move Resetto to Applications first, then open it again."
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Live updates from Claude Code CLI").fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                buttons
-            }
-            statusLine
-            Text("Updates the numbers after every message in Claude Code in Terminal. The Claude desktop app doesn't use it.")
-                .font(.subheadline).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if status == .foreign { foreignBlock }
-            if translocated, status == .notConnected || status == .foreign || moved {
-                Text(moveFirst).font(.subheadline).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if writeFailed {
-                Text(.init("Couldn't change `~/.claude/settings.json`."))
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Live updates from Claude Code CLI")
-        .onAppear { status = installer.status() }
-    }
-
-    @ViewBuilder
-    private var buttons: some View {
-        switch status {
-        case .notConnected, .foreign:
-            Button("Connect") { perform(installer.connect) }
-                .controlSize(.small)
-                .disabled(status == .foreign || !canWrite)
-                .help(status == .foreign
-                    ? "You already have a status line in ~/.claude/settings.json."
-                    : canWrite ? addHelp : "Move Resetto to Applications first")
-        case .connected:
-            Button("Disconnect") { perform(installer.disconnect) }
-                .controlSize(.small)
-                .help(removeHelp)
-        case .moved:
-            Button("Disconnect") { perform(installer.disconnect) }
-                .buttonStyle(.borderless).controlSize(.small)
-                .help(removeHelp)
-            Button("Reconnect") { perform(installer.connect) }
-                .controlSize(.small)
-                .disabled(!canWrite)
-                .help(canWrite ? addHelp : "Move Resetto to Applications first")
-        case .invalidJSON:
-            Button("Try again") { status = installer.status(); writeFailed = false }
-                .controlSize(.small)
-        }
-    }
-
-    private let addHelp = "Adds a status line to ~/.claude/settings.json. A backup is saved first."
-    private let removeHelp = "Removes Resetto's status line from ~/.claude/settings.json."
-
-    @ViewBuilder
-    private var statusLine: some View {
-        switch status {
-        case .connected:
-            HStack(spacing: 4) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
-                Text("Connected")
-            }
-            .font(.subheadline)
-        case .moved:
-            warning("Resetto moved since you connected.")
-        case .invalidJSON:
-            warning("Resetto can't read `~/.claude/settings.json`. Fix the file, then try again.")
-        case .notConnected, .foreign:
-            EmptyView()
-        }
-    }
-
-    private func warning(_ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.orange)
-                .accessibilityHidden(true)
-            Text(.init(text)).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.subheadline)
-    }
-
-    private var foreignBlock: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(.init("You already have a status line in `~/.claude/settings.json`, so Resetto won't replace it."))
-                .font(.subheadline).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(alignment: .top, spacing: 4) {
-                Text(installer.command)
-                    .font(.subheadline.monospaced())
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("Command")
-                    .accessibilityValue(installer.command)
-                Spacer(minLength: 0)
-                Button(action: copy) {
-                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .labelStyle(.iconOnly)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .help(copied ? "Copied" : "Copy")
-            }
-            .padding(6)
-            .background(RoundedRectangle(cornerRadius: 6).fill(.quaternary))
-            Text("To use both, pipe your status line's input into this command from your script.")
-                .font(.subheadline).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func perform(_ action: () throws(ClaudeSettingsInstaller.Failure) -> Void) {
-        do {
-            try action()
-            writeFailed = false
-        } catch {
-            writeFailed = error == .writeFailed
-        }
-        status = installer.status()
-    }
-
-    private func copy() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(installer.command, forType: .string)
-        copied = true
-        // VoiceOver does not re-read a label that changes under focus.
-        AccessibilityNotification.Announcement("Copied").post()
-        // A second copy restarts the 2 s, so the first timer must not end it early.
-        copiedReset?.cancel()
-        copiedReset = Task {
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { return }
-            copied = false
-        }
-    }
-}
-
 @MainActor
-private func cliRowPreview(
-    _ settings: String?, app: String = "/Applications/Resetto.app", writeFailed: Bool = false
-) -> some View {
-    let dir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("resetto-preview-\(UUID().uuidString)", isDirectory: true)
-    let file = dir.appendingPathComponent("settings.json")
-    if let settings {
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try? Data(settings.utf8).write(to: file)
-    }
-    return ClaudeCLIRow(installer: ClaudeSettingsInstaller(settingsFile: file, appPath: app), writeFailed: writeFailed)
-        .padding().frame(width: 300)
+private func settingsPreview(_ theme: ThemeID, reduceMotion: Bool = false) -> some View {
+    SettingsPage(scene: .sample, animating: false, reduceMotion: reduceMotion, back: {})
+        .frame(height: 627, alignment: .top)
+        .panelGround(theme)
+        .environment(\.skin, theme.skin)
+        .focusEffectDisabled()
 }
 
-#Preview("CLI row, not connected") { cliRowPreview(nil) }
+/// The theme picker and name follow the stored theme; the colors are the preview's.
+#Preview("Settings") { settingsPreview(.potion) }
 
-#Preview("CLI row, connected") {
-    cliRowPreview(#"{"statusLine": {"type": "command", "command": "'/Applications/Resetto.app/Contents/MacOS/Resetto' --statusline"}}"#)
-}
-
-#Preview("CLI row, moved") {
-    cliRowPreview(#"{"statusLine": {"type": "command", "command": "'/Users/me/Old/Resetto.app/Contents/MacOS/Resetto' --statusline"}}"#)
-}
-
-#Preview("CLI row, foreign") {
-    cliRowPreview(#"{"statusLine": {"type": "command", "command": "~/bin/status.sh"}}"#)
-}
-
-#Preview("CLI row, unreadable file") { cliRowPreview("{ nope") }
-
-#Preview("CLI row, moved and translocated") {
-    cliRowPreview(
-        #"{"statusLine": {"type": "command", "command": "'/Users/me/Old/Resetto.app/Contents/MacOS/Resetto' --statusline"}}"#,
-        app: "/private/var/folders/ab/AppTranslocation/1/d/Resetto.app")
-}
-
-#Preview("CLI row, write failed") {
-    cliRowPreview(
-        #"{"statusLine": {"type": "command", "command": "'/Applications/Resetto.app/Contents/MacOS/Resetto' --statusline"}}"#,
-        writeFailed: true)
-}
-
-#Preview("CLI row, translocated") {
-    cliRowPreview(nil, app: "/private/var/folders/ab/AppTranslocation/1/d/Resetto.app")
-}
-
-#Preview("Settings") {
-    SettingsPage(scene: .sample, animating: false, reduceMotion: false, back: {})
-}
-
-#Preview("Settings, Reduce Motion") {
-    SettingsPage(scene: .sample, animating: false, reduceMotion: true, back: {})
-}
+#Preview("Settings, Reduce Motion") { settingsPreview(.moon, reduceMotion: true) }

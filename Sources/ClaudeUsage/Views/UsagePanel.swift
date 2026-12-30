@@ -9,12 +9,18 @@ struct UsagePanel: View {
     @State private var isVisible = false
     @State private var page = Page.main
     @State private var returnedFromSettings = false
-    /// Settings keeps the main page's height so the window does not jump.
+    /// The speech line typed since the panel opened.
+    @State private var shownLine: String?
+    /// Settings keeps the main page's height so the window does not jump; it scrolls when taller.
     @State private var mainHeight: CGFloat = 0
+    /// Of the part of the main page that scrolls on a short screen.
+    @State private var bodyHeight: CGFloat?
+    @State private var visibleFrame: CGRect?
 
     private enum Page { case main, settings }
 
     var body: some View {
+        let theme = ThemeID(stored: storedTheme)
         let scene = presentScene(store.state, now: store.now)
         let motionAllowed = motion && !reduceMotion
         // Passed before the window reports visible, so the new level never flashes on open.
@@ -24,9 +30,9 @@ struct UsagePanel: View {
             switch page {
             case .main:
                 PanelContent(
-                    state: store.state, now: store.now,
-                    theme: ThemeID(stored: storedTheme), animating: isVisible && motionAllowed,
-                    refill: refill, focusSettings: returnedFromSettings,
+                    state: store.state, now: store.now, theme: theme, isVisible: isVisible,
+                    motionAllowed: motionAllowed, refill: refill, focusSettings: returnedFromSettings,
+                    screenHeight: visibleFrame?.height, bodyHeight: $bodyHeight, shownLine: $shownLine,
                     refillFinished: { shown(scene.pictureUsed) },
                     retry: { store.refreshNow() }, refresh: { store.refreshNow() },
                     openSettings: {
@@ -42,13 +48,17 @@ struct UsagePanel: View {
                         returnedFromSettings = true
                         page = .main
                     })
-                    .frame(minHeight: mainHeight, alignment: .top)
+                    .frame(height: mainHeight, alignment: .top)
             }
         }
+        .panelGround(theme)
+        .environment(\.skin, theme.skin)
+        // Keys and switches draw their own focus outline.
+        .focusEffectDisabled()
         // One stable root: a page swap neither remounts the observer nor fetches again.
         .background {
             ZStack {
-                WindowVisibility(isVisible: $isVisible)
+                WindowVisibility(isVisible: $isVisible, visibleFrame: $visibleFrame)
                 shortcuts
             }
         }
@@ -56,6 +66,7 @@ struct UsagePanel: View {
         .onChange(of: isVisible) { _, visible in
             if !visible {
                 returnedFromSettings = false
+                shownLine = nil
                 page = .main
             }
         }
@@ -70,13 +81,14 @@ struct UsagePanel: View {
         ZStack {
             Button("Refresh") { if !store.state.isFetching { store.refreshNow() } }
                 .keyboardShortcut("r")
+                .focusable(false)
             Button("Quit") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
+                .focusable(false)
         }
         .frame(width: 0, height: 0)
         .opacity(0)
         .accessibilityHidden(true)
-        .focusable(false)
     }
 
     private func shown(_ percent: Int?) {
@@ -90,87 +102,138 @@ struct PanelContent: View {
     let state: AppState
     let now: Date
     let theme: ThemeID
-    let animating: Bool
+    /// The panel is on screen.
+    let isVisible: Bool
+    let motionAllowed: Bool
     let refill: Refill?
     let focusSettings: Bool
+    /// The usable height of the screen; nil until the window is on one.
+    let screenHeight: CGFloat?
+    /// Measured inside the scroll view; nil on the first pass.
+    @Binding var bodyHeight: CGFloat?
+    @Binding var shownLine: String?
     let refillFinished: () -> Void
     let retry: () -> Void
     let refresh: () -> Void
     let openSettings: () -> Void
 
+    /// Number bar and footer, which never scroll.
+    private let fixedHeight: CGFloat = 60 + 48
+
     var body: some View {
+        let scene = presentScene(state, now: now)
+        let animating = isVisible && motionAllowed
+        VStack(spacing: 0) {
+            // Hidden from VoiceOver like all art: the scene speaks these numbers.
+            PixelImage(canvas: renderNumberBar(scene), pixel: 3)
+            // A screen shorter than the panel must not push the keys out of reach.
+            ScrollView {
+                scrolling(scene, animating: animating)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { bodyHeight = $0 }
+            }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: bodyHeight.map { min($0, (screenHeight ?? .infinity) - fixedHeight) })
+            PanelFooter(
+                updatedText: UsageFormat.updated(
+                    lastSuccess: state.lastSuccess, attempted: state.attempted, now: now,
+                    calendar: .current, locale: .current),
+                isFetching: state.isFetching, animating: animating, focusSettings: focusSettings,
+                refresh: refresh, openSettings: openSettings)
+        }
+        .frame(width: 300)
+    }
+
+    private func scrolling(_ scene: SceneModel, animating: Bool) -> some View {
         let rows = presentRows(state, now: now, locale: .current, timeZone: .current)
-        VStack(alignment: .leading, spacing: 0) {
+        let signedOut = state.signIn != nil
+        return VStack(spacing: 0) {
             PixelSceneView(
-                theme: theme, model: presentScene(state, now: now), refill: refill,
+                theme: theme, model: scene, refill: refill,
                 animating: animating, size: .panel, refillFinished: refillFinished)
                 .help(theme.theme.help)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Session, 5-hour limit")
                 .accessibilityValue(rows.session.accessibilityValue)
-                .accessibilityHidden(state.signIn != nil)
-            VStack(alignment: .leading, spacing: 12) {
-                if let banner = state.banner {
-                    StatusBanner(model: presentBanner(banner), retry: retry)
+                .accessibilityHidden(signedOut)
+            VStack(alignment: .leading, spacing: 0) {
+                SpeechBox(
+                    model: presentSpeech(state, theme: theme, now: now, locale: .current, timeZone: .current),
+                    theme: theme, isVisible: isVisible, motionAllowed: motionAllowed, shownLine: $shownLine,
+                    retry: retry)
+                    .padding(.horizontal, 3)
+                    .padding(.top, 15)
+                if !signedOut {
+                    WeeklyRow(model: rows.weekly, theme: theme).padding(.top, 15)
                 }
-                if let problem = state.signIn {
-                    SignedOutView(problem: problem, retry: retry)
-                } else {
-                    SessionStatusLine(model: rows.session)
-                    WeeklyRow(model: rows.weekly)
-                }
-                Divider()
+                // Signed out it is not drawn, but keeps Today where it always is.
+                PixelRule()
+                    .opacity(signedOut ? 0 : 1)
+                    .padding(.top, 15)
+                    .padding(.bottom, 12)
                 TodayActivitySection(model: presentToday(state.today))
-                Divider()
-                PanelFooter(
-                    updatedText: UsageFormat.updated(
-                        lastSuccess: state.lastSuccess, attempted: state.attempted, now: now,
-                        calendar: .current, locale: .current),
-                    isFetching: state.isFetching, focusSettings: focusSettings, refresh: refresh,
-                    openSettings: openSettings)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(.horizontal, 15)
         }
-        .frame(width: 300)
     }
 }
 
-@MainActor
-private func panelPreview(_ state: AppState, theme: ThemeID) -> PanelContent {
-    PanelContent(
-        state: state, now: Date(), theme: theme, animating: false, refill: nil,
-        focusSettings: false, refillFinished: {}, retry: {}, refresh: {}, openSettings: {})
+private struct PanelPreview: View {
+    let state: AppState
+    let theme: ThemeID
+    var screenHeight: CGFloat?
+    @State private var bodyHeight: CGFloat?
+
+    var body: some View {
+        PanelContent(
+            state: state, now: Date(), theme: theme, isVisible: false, motionAllowed: false, refill: nil,
+            focusSettings: false, screenHeight: screenHeight, bodyHeight: $bodyHeight,
+            shownLine: .constant(nil), refillFinished: {},
+            retry: {}, refresh: {}, openSettings: {})
+            .panelGround(theme)
+            .environment(\.skin, theme.skin)
+            .focusEffectDisabled()
+    }
 }
 
-#Preview("Normal, potion") { panelPreview(previewState(), theme: .potion) }
+#Preview("Normal, potion") { PanelPreview(state: previewState(), theme: .potion) }
 
-#Preview("Normal, moon") { panelPreview(previewState(), theme: .moon) }
+#Preview("Normal, moon") { PanelPreview(state: previewState(), theme: .moon) }
 
-#Preview("Limit") { panelPreview(previewState(session: 103), theme: .potion) }
+#Preview("Normal, duck") { PanelPreview(state: previewState(), theme: .duck) }
 
-#Preview("Loading") { panelPreview(AppState(isFetching: true), theme: .moon) }
+#Preview("Normal, sakura") { PanelPreview(state: previewState(), theme: .sakura) }
+
+#Preview("Limit") { PanelPreview(state: previewState(session: 103), theme: .potion) }
+
+#Preview("Weekly limit") { PanelPreview(state: previewState(session: 20, weekly: 103), theme: .duck) }
+
+#Preview("600 pt high page") {
+    PanelPreview(state: previewState(), theme: .sakura, screenHeight: 600)
+}
+
+#Preview("Loading") { PanelPreview(state: AppState(isFetching: true), theme: .moon) }
 
 #Preview("Not signed in") {
     var state = previewState()
     state.apply(error: .signIn(.notSignedIn))
-    return panelPreview(state, theme: .potion)
+    return PanelPreview(state: state, theme: .potion)
 }
 
 #Preview("Claude Code command not found") {
     var state = previewState()
     state.apply(error: .signIn(.cliNotFound))
-    return panelPreview(state, theme: .moon)
+    return PanelPreview(state: state, theme: .moon)
 }
 
 #Preview("CLI failed") {
     var state = previewState()
     state.apply(error: .cliFailed(status: 124))
-    return panelPreview(state, theme: .potion)
+    return PanelPreview(state: state, theme: .potion)
 }
 
 #Preview("Format changed") {
     var state = previewState()
     state.apply(error: .formatChanged)
-    return panelPreview(state, theme: .moon)
+    return PanelPreview(state: state, theme: .moon)
 }

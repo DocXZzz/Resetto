@@ -1,0 +1,7 @@
+.bb.bb.
+bbbbbbb
+bbbbbbb
+.bbbbb.
+bbbbbbb
+ppp.ppp
+.p...p.

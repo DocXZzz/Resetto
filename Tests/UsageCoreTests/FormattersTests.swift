@@ -49,6 +49,28 @@ import Testing
         #expect(UsageFormat.tokens(n) == expected)
     }
 
+    static let slotCases: [(Int, String)] = [
+        (0, "0"), (999, "999"), (999_499, "999K"), (999_500, "1.0M"), (99_900_000, "99.9M"),
+        (99_949_999, "99.9M"), (99_950_000, "100M"), (100_000_000, "100M"), (125_300_000, "125M"),
+        (125_500_000, "126M"), (999_499_999, "999M"), (999_500_000, "1.0B"), (1_250_500_000, "1.3B"),
+        (99_949_999_999, "99.9B"), (99_950_000_000, "100B"), (999_499_999_999, "999B"),
+        (999_500_000_000, "1.0T"), (125_000_000_000_000, "125T"),
+    ]
+
+    @Test(arguments: slotCases)
+    func slotTokens(n: Int, expected: String) {
+        #expect(UsageFormat.slotTokens(n) == expected)
+    }
+
+    static let slotMessageCases: [(Int, String)] = [
+        (1, "1"), (99_999, "99999"), (100_000, "100K"), (1_000_000, "1.0M"),
+    ]
+
+    @Test(arguments: slotMessageCases)
+    func slotMessages(n: Int, expected: String) {
+        #expect(UsageFormat.slotMessages(n) == expected)
+    }
+
     // MARK: updated
 
     static let now = Date(timeIntervalSince1970: 1_796_000_000)
@@ -134,6 +156,17 @@ import Testing
     @Test func weekdayClock() {
         let date = ISO8601DateFormatter().date(from: "2026-12-14T07:00:00Z")!
         #expect(UsageFormat.weekdayClock(date, locale: Self.enGB, timeZone: Self.utc) == "Mon 07:00")
+    }
+
+    @Test(arguments: ["en_GB", "en_US", "th_TH"])
+    func shownWeekdayClockNeverBreaks(identifier: String) {
+        let date = ISO8601DateFormatter().date(from: "2026-12-14T07:00:00Z")!
+        let locale = Locale(identifier: identifier)
+        let plain = UsageFormat.weekdayClock(date, locale: locale, timeZone: Self.utc)
+        let shown = UsageFormat.shownWeekdayClock(date, locale: locale, timeZone: Self.utc)
+        #expect(!shown.contains(" "))
+        #expect(shown == plain.replacingOccurrences(of: " ", with: "\u{00A0}"))
+        #expect(shown != plain)
     }
 
     // MARK: spoken

@@ -4,15 +4,26 @@ import UsageCore
 struct TodayActivitySection: View {
     let model: TodayModel
 
+    @Environment(\.skin) private var skin
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Today").font(.headline)
-                Text("Claude Code only").font(.subheadline).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .bottom, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Today").pixelText(bold: true)
+                    secondary("Claude Code only")
+                }
+                Spacer(minLength: 9)
+                total
             }
-            content
+            // In a stack of its own: the padding goes around the lines, not around each one.
+            VStack(alignment: .leading, spacing: 0) { content }
+                .padding(.top, 9)
+                .padding(.bottom, 12)
         }
+        .foregroundStyle(Color(PixelColor.cream))
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Today, Claude Code only")
         .accessibilityValue(spokenValue)
@@ -22,54 +33,87 @@ struct TodayActivitySection: View {
     private var spokenValue: String {
         switch model {
         case .loading: "Loading"
-        case .stats(_, _, let accessibility): accessibility
+        case .stats(_, let accessibility): accessibility
         case .noActivity: "No Claude Code activity today"
         case .noLogs: "No Claude Code logs found"
         case .unreadable: "Can't read Claude Code logs"
         }
     }
 
-    /// The token count (text before " tokens") in semibold.
-    private func emphasisedHeadline(_ headline: String) -> AttributedString {
-        var text = AttributedString(headline)
-        if let end = headline.range(of: " tokens"),
-           let range = text.range(of: String(headline[..<end.lowerBound]))
-        {
-            text[range].font = .body.weight(.semibold)
+    @ViewBuilder
+    private var total: some View {
+        switch model {
+        case .loading:
+            PixelTotal(value: "—", unit: nil)
+        case .stats(let figures, _):
+            PixelTotal(value: figures.total, unit: "tokens")
+        case .noActivity, .noLogs, .unreadable:
+            EmptyView()
         }
-        return text
     }
 
     @ViewBuilder
     private var content: some View {
         switch model {
         case .loading:
-            Text("—").font(.body).foregroundStyle(.secondary)
-        case .stats(let headline, let breakdown, _):
-            Text(emphasisedHeadline(headline)).font(.body).monospacedDigit()
-            Text(breakdown).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+            slots(TodayFigures(total: "—", input: "—", output: "—", cache: "—", messages: "—"))
+        case .stats(let figures, _):
+            slots(figures)
         case .noActivity:
-            Text("No Claude Code activity today").font(.body).foregroundStyle(.secondary)
+            Text("No Claude Code activity today").pixelText()
         case .noLogs:
-            Text("No Claude Code logs found").font(.body).foregroundStyle(.secondary)
-            Text("Looks in ~/.claude/projects").font(.subheadline).foregroundStyle(.secondary)
+            Text("No Claude Code logs found").pixelText()
+            secondary("Looks in ~/.claude/projects")
         case .unreadable:
-            Text("Can't read Claude Code logs").font(.body).foregroundStyle(.secondary)
-            Text("Check folder permissions for ~/.claude").font(.subheadline).foregroundStyle(.secondary)
+            Text("Can't read Claude Code logs").pixelText()
+            secondary("Check folder permissions for ~/.claude")
         }
+    }
+
+    private func secondary(_ text: String) -> some View {
+        Text(text)
+            .pixelText()
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(Color(skin.secondary))
+    }
+
+    private func slots(_ figures: TodayFigures) -> some View {
+        HStack(spacing: 6) {
+            slot("In", figures.input)
+            slot("Out", figures.output)
+            slot("Cache", figures.cache)
+            slot("Msgs", figures.messages)
+        }
+    }
+
+    /// 63×48 with its frame.
+    private func slot(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            secondary(label)
+            Text(value).pixelText(bold: true)
+        }
+        .lineLimit(1)
+        .padding(.leading, 6)
+        .frame(width: 57, height: 42, alignment: .leading)
+        .pixelFrame(fill: skin.slot, border: skin.slot)
+        .padding(3)
     }
 }
 
 #Preview("Stats") {
-    TodayActivitySection(model: presentToday(previewState().today)).padding().frame(width: 300)
+    EverySkin {
+        TodayActivitySection(model: presentToday(previewState().today)).frame(width: 270)
+    }
 }
 
 #Preview("Empty states") {
-    VStack(alignment: .leading, spacing: 12) {
-        TodayActivitySection(model: .loading)
-        TodayActivitySection(model: .noActivity)
-        TodayActivitySection(model: .noLogs)
-        TodayActivitySection(model: .unreadable)
+    EverySkin {
+        VStack(alignment: .leading, spacing: 15) {
+            TodayActivitySection(model: .loading)
+            TodayActivitySection(model: .noActivity)
+            TodayActivitySection(model: .noLogs)
+            TodayActivitySection(model: .unreadable)
+        }
+        .frame(width: 270)
     }
-    .padding().frame(width: 300)
 }

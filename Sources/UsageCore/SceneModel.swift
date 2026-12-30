@@ -30,6 +30,8 @@ public struct SceneModel: Equatable, Sendable {
     public var usedText: String
     public var timeText: String
     public var placeholder: ScenePlaceholder?
+    /// Replaces the mood that the numbers would give; portraits stay awake.
+    var forcedMood: SceneMood?
 
     public init(
         pictureUsed: Int?, time: Double?, weeklyMood: SceneMood, usedText: String,
@@ -45,11 +47,12 @@ public struct SceneModel: Equatable, Sendable {
 
     /// The worse of the session picture and the weekly limit.
     public var mood: SceneMood {
+        if let forcedMood { return forcedMood }
         let picture = pictureUsed.map { SceneMood(UsageSeverity(displayPercent: $0)) } ?? .awake
         return max(picture, weeklyMood)
     }
 
-    /// Shown by thumbnails while there is no data.
+    /// Shown in Settings while there is no data.
     public static let sample = SceneModel(
         pictureUsed: 42, time: 133.0 / 300.0, weeklyMood: .awake, usedText: "42%",
         timeText: "2h13m", placeholder: nil)
