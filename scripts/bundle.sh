@@ -15,6 +15,8 @@ BIN_DIR="$(swift build -c release --show-bin-path)"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Resetto" "$APP/Contents/MacOS/Resetto"
+# Debug symbols hold full source paths, which include the name of the user who built the app.
+strip -S "$APP/Contents/MacOS/Resetto"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp -R Resources/Fonts "$APP/Contents/Resources/Fonts"
